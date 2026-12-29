@@ -1,5 +1,6 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;--bg:#101415;--panel:#191f20;--soft:#242c2d;--line:#303a3b;--well:#0b1011;--muted:#a2b0ae;--ink:#eff5f2;--lime:#c8f77a;--mint:#62dbbb;--mono:Consolas,'SFMono-Regular',monospace;font:14px/1.5 'Segoe UI','Yu Gothic UI','Hiragino Sans',Meiryo,sans-serif;color:var(--ink);background:var(--bg);accent-color:var(--lime)}
+html{scrollbar-gutter:stable}
 body,h1,h2,h3,p{margin:0}
 [hidden]{display:none!important}
 button,select,input{font:inherit;color:inherit;min-width:0}
@@ -47,22 +48,26 @@ nav{align-self:stretch;display:flex;gap:24px}
 #wave{width:100%;display:block;height:clamp(125px,18vh,198px)}
 .scope-label,.empty{color:var(--muted);font-size:14px;text-align:center;padding:32px}
 .scope-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0c1314ae}
-.transport-controls{padding:13px 16px;gap:24px}
+.transport-controls{padding:13px 16px;gap:22px}
+.playback{flex:none;width:276px}
 .playback .icon{border-radius:9px;width:43px;height:41px}
 #play svg{width:21px;height:21px}
 .counter,.numeric,.bpm input,output,.index,.ruler .ticks{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .counter{font-size:19px;letter-spacing:.01em;padding:0 8px;white-space:nowrap}
 .counter small{font-size:14px}
-.bpm{border-left:1px solid var(--line);padding-left:22px;gap:4px}
+.bpm{display:grid;flex:none;grid-template-columns:40px 28px 28px 160px 28px;border-left:1px solid var(--line);padding-left:18px;gap:6px}
 .bpm button{width:28px;padding:0;min-height:28px;font-size:15px;color:#cadad6;background:#222a2b}
-.bpm input{background:none;border:0;font-size:18px;width:40px;text-align:right;appearance:textfield}
-.bpm input::-webkit-inner-spin-button,.bpm input::-webkit-outer-spin-button{appearance:none}
-.bpm small{font-family:var(--mono);margin:0 9px 0 2px;font-size:11px}
-.level{margin-left:auto;gap:10px;color:var(--muted);font-size:12px}
-#peak{width:68px}
+#tempo{background:none;border:0;font-size:18px;width:100%;padding:0;text-align:right;appearance:textfield}
+#tempo::-webkit-inner-spin-button,#tempo::-webkit-outer-spin-button{appearance:none}
+#tempoSlider{width:160px;height:32px;touch-action:pan-y}
+.bpm small{font-family:var(--mono);font-size:11px}
+.bpm[aria-busy=true] #tempo{color:var(--lime)}
+.level{margin-left:auto;gap:10px;color:var(--muted);font-size:12px;min-width:0}
+#peak{width:68px;flex:none;white-space:nowrap}
 #peak.clip{color:#ff8980}
-#levels{width:clamp(90px,12vw,180px);height:17px}
-.volume{width:156px;gap:6px}
+#levels{width:clamp(90px,12vw,180px);min-width:0;height:17px}
+.volume{flex:none;width:156px;gap:6px}
+.volume .icon{flex:none}
 #notice{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);width:max-content;max-width:93%;padding:12px 18px;background:#273733;box-shadow:0 6px 25px #0007;border:1px solid #4c7566;border-radius:9px;z-index:20}
 #notice.error{background:#402824;border-color:#814942;color:#ffd9cb}
 .section-title{margin:25px 0 13px}
@@ -99,7 +104,8 @@ nav{align-self:stretch;display:flex;gap:24px}
 .chosen b,.chosen small{display:block}
 .chosen svg{width:52px;margin:0}
 #inspector label,.fx-controls label{font-size:12px;color:#bfccca;display:flex;align-items:center;gap:12px;white-space:nowrap}
-#inspector label{flex:1}
+#inspector label{flex:1;min-width:0}
+#inspector output{flex:none;width:62px}
 output{min-width:54px;text-align:right;color:var(--ink);font-size:12px}
 footer{margin:20px 0 22px;color:#8b9999;font-size:12px}
 footer span{gap:6px}
@@ -157,6 +163,12 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
   .track{gap:6px}
   .track .spark{width:32px}
 }
+@media(max-width:980px){
+ .transport-controls{display:grid;grid-template-columns:1fr auto;gap:10px 14px}
+ .bpm{grid-row:2;grid-column:1;border:0;padding:0}
+ .level{grid-column:2;grid-row:1}
+ .volume{margin-left:auto}
+}
 @media(max-width:830px){
  .wrap{width:94%}
  .top{height:auto;display:grid;grid-template-columns:1fr auto;padding-top:14px;gap:6px}
@@ -165,7 +177,7 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
  .choices{gap:6px}
  .choices button{padding:0 10px}
  .sourcebar{margin:17px 0 12px}
- .level,.tip{display:none}
+ .tip{display:none}
  .volume{margin-left:auto;width:125px}
  .counter{font-size:15px}
  #inspector{display:grid;grid-template-columns:1fr 1fr auto}
@@ -195,17 +207,17 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
  .choices:has(#end:not([hidden])) #demo{display:none}
  .choices #end{flex:.65}
  h2,.source-title h2{font-size:16px}
- .transport-controls{display:grid;grid-template-columns:1fr auto;gap:12px 4px;padding:10px 11px}
- .playback{gap:5px}
+ .transport-controls{grid-template-columns:1fr auto;gap:8px 4px;padding:10px 11px}
+ .playback{width:auto;gap:5px}
  .playback .icon{width:35px;height:35px;min-height:33px}
  .counter{font-size:14px;padding:0 3px}
  .counter small{font-size:11px}
- .bpm{padding:0;border:none;gap:3px}
- .bpm input{font-size:15px;width:29px}
- .bpm button{width:23px;min-height:26px}
- .bpm small{margin:0 2px;font-size:10px}
- .level{display:flex;margin:0;justify-content:flex-start}
- .volume{width:120px;gap:0}
+ .bpm{grid-column:1/-1;justify-self:center}
+ #tempo{font-size:16px}
+ .level{grid-row:3;grid-column:1/-1;margin:0;justify-content:space-between;gap:12px}
+ #levels{flex:auto;width:0;height:12px}
+ #peak{text-align:right;font-size:11px}
+ .volume{grid-row:1;grid-column:2;width:120px;gap:0}
  .volume .icon{min-height:22px}
  .scope{margin:9px 9px 0}
  #wave{height:105px}
@@ -244,6 +256,9 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
  .event button{grid-column:3/5}
 }
 @media(max-width:365px){
+ .bpm{grid-template-columns:32px 24px 24px 160px 24px;gap:3px}
+ .bpm button{width:24px}
+ .bpm small{font-size:10px}
  .tab svg,.choices svg,.counter small,.audition svg{display:none}
  .actions button{padding:0 6px}
  .choices button{font-size:11px}

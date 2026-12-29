@@ -8,8 +8,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Nature Loops</title>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css">
-<script type="module" src="./app.js"></script>
+<link rel="stylesheet" href="./style.css?v=tempo1">
+<script type="module" src="./app.js?v=tempo1"></script>
 </head>
 <body>
 <header><div class="wrap top">
@@ -47,7 +47,13 @@
       <button class="icon needs" id="stop" aria-label="先頭に戻す" title="先頭に戻す"><i data-icon="stop"></i></button>
       <div class="counter"><span id="clock">0:00.0</span> <small id="length">/ 0:00.0</small></div>
     </div>
-    <div class="bpm group"><button id="minus" class="needs" aria-label="テンポを下げる">−</button><input aria-label="BPM" id="tempo" class="needs" type="number" min="60" max="180" value="100"><small>BPM</small><button class="needs" id="plus" aria-label="テンポを上げる">＋</button></div>
+    <div class="bpm group" id="tempoControls" role="group" aria-label="テンポ">
+      <input aria-label="BPM" id="tempo" type="number" min="60" max="180" step="1" value="100" disabled>
+      <small>BPM</small>
+      <button id="minus" aria-label="テンポを下げる" disabled>−</button>
+      <input id="tempoSlider" aria-label="テンポ（BPM）" type="range" min="60" max="180" step="1" value="100" disabled>
+      <button id="plus" aria-label="テンポを上げる" disabled>＋</button>
+    </div>
     <div class="group level"><canvas id="levels" aria-label="L/Rレベル"></canvas><span id="peak" class="numeric"></span></div>
     <div class="group volume"><button class="icon" id="mute" title="ミュート" aria-label="ミュート"><i data-icon="volume"></i></button><input aria-label="試聴音量" type="range" id="volume" min="0" max="100" value="48"></div>
   </div>

@@ -27,6 +27,7 @@ let worker, module, ctx, deck, gain, analyser, stream, micSource, audition, audi
 let mix=null, playing=false, pos=0, length=0, currentRev=0, activePage='seq', selected=1;
 let loading=true, recording=false, held=false, source='デモ音源', requesting=false, capture=0, ticket=0, accent=false;
 let micLevel=0, lastVolume=48, waveImage, effects, fxPending=false, activeEdits=0, micQueue=0;
+let desiredTempo=+$('tempo').value, appliedTempo=desiredTempo, tempoBusy=false;
 let closing;
 const pending=new Map();
 const opts=()=>({policy:$('policy').value,sensitivity:+$('sensitivity').value/100});
@@ -162,9 +163,10 @@ function update(){
   $('play').setAttribute('aria-label',playing?'一時停止':'再生');
   $('play').title=(playing?'一時停止':'再生')+'（スペース）';
   document.querySelectorAll('.needs').forEach(el=>el.disabled=loading||!mix);
-  $('export').disabled=loading||!mix||fxPending||!!activeEdits||requesting;
+  $('export').disabled=loading||!mix||fxPending||tempoBusy||!!activeEdits||requesting;
   $('end').disabled=requesting;
-  for(const id of ['minus','plus','tempo'])$(id).disabled=loading||!mix||recording;
+  $('tempoControls').setAttribute('aria-busy',String(tempoBusy));
+  for(const id of ['minus','plus','tempo','tempoSlider'])$(id).disabled=loading||requesting;
   $('mic').disabled=loading||requesting;
   $('mic').innerHTML=icon(recording?'hold':'mic')+(recording?'ループを固定':held?'録音を再開':'マイクで録音');
   $('mic').classList.toggle('recording',recording);
@@ -187,12 +189,16 @@ function update(){
 }
 function applyMix(res,reset=false,refresh=false){
   const previous=mix;
+  const retime=!reset&&previous&&previous.frames!==res.frames;
   mix=res;waveImage=null;
-  if(reset||!playing||!previous){pos=0;length=res.frames;currentRev=res.rev}
-  sendCycle(reset||!playing,refresh);
-  if(!refresh){
+  if(retime&&!playing&&length){
+    pos=Math.floor(pos*res.frames/length);length=res.frames;currentRev=res.rev;
+  }else if(reset||!playing||!previous){pos=0;length=res.frames;currentRev=res.rev}
+  sendCycle(reset||(!playing&&!retime),refresh);
+  // A tempo-only revision leaves the pattern untouched. A mic capture
+  // completed during release can also be included in this snapshot.
+  if(!refresh&&(!retime||res.rev!==previous.rev+1)){
     if(!mix.tracks.some(t=>t.edit.lane===selected))selected=mix.tracks[0].edit.lane;
-    $('tempo').value=mix.bpm;
     drawGrid();drawEvents();
   }
   update();
@@ -275,15 +281,34 @@ async function edit(control,value,lane=selected){
   try{
     const res=await request({op:'edit',lane,control,value});
     applyMix(res);
-  }catch(e){fail(e);$('tempo').value=mix.bpm}
+  }catch(e){fail(e)}
   finally{activeEdits--;update()}
 }
 $('accent').onclick=()=>{accent=!accent;$('accent').setAttribute('aria-pressed',String(accent))};
-$('tempo').onchange=()=>edit('bpm',Math.min(180,Math.max(60,Math.round(+$('tempo').value))));
-for(const [id,d] of [['plus',1],['minus',-1]])$(id).onclick=()=>{
-  $('tempo').value=Math.min(180,Math.max(60,+$('tempo').value+d));
-  edit('bpm',+$('tempo').value);
-};
+function showTempo(bpm){
+  desiredTempo=bpm;
+  $('tempo').value=bpm;
+  $('tempoSlider').value=bpm;
+}
+async function setTempo(value){
+  const bpm=Number.isFinite(value)?Math.round(value):desiredTempo;
+  showTempo(Math.min(180,Math.max(60,bpm)));
+  if(tempoBusy||desiredTempo===appliedTempo)return;
+  // Keep only one render in flight. The thumb always follows the latest input.
+  tempoBusy=true;update();
+  try{
+    while(desiredTempo!==appliedTempo){
+      const res=await request({op:'tempo',bpm:desiredTempo});
+      appliedTempo=res.bpm;
+      if(res.frames)applyMix(res);
+    }
+  }catch(e){showTempo(appliedTempo);fail(e)}
+  finally{tempoBusy=false;update()}
+}
+$('tempoSlider').oninput=e=>setTempo(e.target.valueAsNumber);
+$('tempo').onchange=e=>setTempo(e.target.valueAsNumber);
+$('tempo').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+for(const [id,d] of [['plus',1],['minus',-1]])$(id).onclick=()=>setTempo(desiredTempo+d);
 async function sample(raw,lane=selected){
   try{
     stopAudition();await audio();
@@ -454,7 +479,7 @@ async function start(){
   update();monitorVolume();requestAnimationFrame(animate);
   try{
     initWorker();
-    const response=await fetch('./nature.wasm');
+    const response=await fetch('./nature.wasm?v=tempo1');
     if(!response.ok)throw Error('エンジンを読み込めませんでした。');
     module=await WebAssembly.compile(await response.arrayBuffer());
     const {defaults}=await request({op:'init'},{module});
