@@ -26,10 +26,34 @@ const key='nature-loops/web-v1';
 const bandName={Bell:'Bell',LowShelf:'Low Shelf',HighShelf:'High Shelf',Pentatonic:'Pentatonic'};
 export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
   let fx=clone(defaults),zoom='',drag=null,version=0,timer,rendering=false,root=0;
+  let focused='ducking';
+  const handheld=()=>document.documentElement.classList.contains('handheld');
+  const picker=$('fxPicker');
+  const labels={compressor:'コンプ',limiter:'リミッター',saturation:'サチュレート'};
+  for(const [i,id] of ids.entries()){
+    const choice=button(labels[id]||names[id],()=>{
+      focused=id;
+      if(zoom){zoom='';show()}else selectEffect();
+    },'fx-choice');
+    choice.dataset.effect=id;
+    choice.setAttribute('aria-controls','effect-'+id);
+    choice.style.setProperty('--c',colors[i]);
+    picker.append(choice);
+  }
+  function selectEffect(){
+    for(const choice of picker.children){
+      const id=choice.dataset.effect;
+      choice.setAttribute('aria-pressed',String(id===focused));
+      choice.classList.toggle('enabled',fx[id].on&&!fx.bypass);
+      choice.setAttribute('aria-label',names[id]+(fx[id].on?' オン':' オフ'));
+      $('effect-'+id)?.classList.toggle('focused',id===focused);
+    }
+  }
   const select={eq:1,dispersion:1},lines={},plots={},ranges={eq:18,dispersion:50};
   const bands=id=>phase(id)?fx.dispersion.curve.bands:fx.eq.bands;
   const active=id=>bands(id)[select[id]];
   function status(){
+    selectEffect();
     $('fx-count').textContent=ids.filter(k=>fx[k].on).length+' / '+ids.length+'  ON';
     $('bypass').textContent=fx.bypass?'FXに戻す':'全体バイパス';
     $('bypass').setAttribute('aria-pressed',fx.bypass);
@@ -90,14 +114,17 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
     for(const id of zoom?[zoom]:ids){
       const group=document.createElement('article'),i=ids.indexOf(id);
       group.className='panel effect '+id;
+      group.id='effect-'+id;
+      group.classList.toggle('focused',id===focused);
       group.style.setProperty('--c',colors[i]);
       group.classList.toggle('on',fx[id].on);
       group.innerHTML=`<div class="effect-name"><small>0${i+1}</small><h3>${names[id]}</h3></div><div class="fxbody"></div>`;
       $('rack').append(group);
       const heading=group.firstElementChild;
       if(isEq(id)) heading.append(button(zoom?'一覧へ戻る':'拡大',()=>{
-        zoom=zoom?'':id;show();
-        if(zoom) $('rack').scrollIntoView({block:'nearest'});
+        focused=id;zoom=zoom?'':id;show();
+        if(zoom)$('rack').scrollIntoView({block:handheld()?'start':'nearest'});
+        else if(handheld())picker.scrollIntoView({block:'nearest'});
       }));
       const power=button(fx[id].on?'ON':'OFF',()=>{
         fx[id].on=!fx[id].on;
@@ -119,7 +146,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
         canvas.title='空白をダブルクリックして追加。点をドラッグして移動。右クリックで削除';
         if(zoom){
           const tips=document.createElement('div');tips.className='graph-tip';
-          tips.textContent='ダブルクリックで追加 ・ ドラッグで移動 ・ ホイールで幅を調整';
+          tips.textContent=handheld()?'空白をダブルタップで追加、点をドラッグで移動。左右のハンドルで幅を調整。':'ダブルクリックで追加 ・ ドラッグで移動 ・ ホイールで幅を調整';
           panel.append(tips);
         }
         const update=()=>inspector(id,controls);
@@ -296,7 +323,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
     const point=e=>{const box=canvas.getBoundingClientRect();return [e.clientX-box.left,e.clientY-box.top]};
     function hit(e){
       const [x,y]=point(e),a=axes(id,canvas);
-      let best={dist:zoom?14:10,n:-1};
+      let best={dist:e.pointerType==='touch'?(zoom?23:17):zoom?14:10,n:-1};
       const check=(d,n,handle)=>{if(d<best.dist)best={dist:d,n,handle}};
       for(const [i,b] of bands(id).entries()){
         if(empty(b))continue;
@@ -335,7 +362,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
       update();change(id);
     };
     canvas.onlostpointercapture=()=>drag=null;
-    canvas.oncontextmenu=e=>{e.preventDefault();const {n}=hit(e);if(n>=0)remove(id,n)};
+    canvas.oncontextmenu=e=>{e.preventDefault();if(e.pointerType==='touch'||handheld())return;const {n}=hit(e);if(n>=0)remove(id,n)};
     canvas.addEventListener('wheel',e=>{
       const b=active(id);if(empty(b)||(!zoom&&hit(e).n<0))return;
       e.preventDefault();
@@ -459,7 +486,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
   }
   function draw(fft,mix,pos,playing){
     const meter=playing?mix?.meters[Math.floor(pos/768)]:null;
-    for(const id of zoom?[zoom]:ids){
+    for(const id of zoom?[zoom]:handheld()?[focused]:ids){
       const i=ids.indexOf(id),state=fx[id];
       if(id==='gate'||id==='ducking'){
         dynamics(id,plots[id],mix,pos,playing,colors[i]);continue;

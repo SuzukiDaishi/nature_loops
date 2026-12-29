@@ -4,12 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101415">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nature Loops">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="身のまわりの音を録音して2小節のループを作る、ブラウザで動くサンプラーとシーケンサー。音は端末内で処理します。">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Nature Loops</title>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=dynamics1">
-<script type="module" src="./app.js?v=dynamics1"></script>
+<link rel="apple-touch-icon" href="./touch-180.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./style.css?v=mobile1">
+<script type="module" src="./app.js?v=mobile1"></script>
+<script type="module" src="./install.js"></script>
 </head>
 <body>
 <header><div class="wrap top">
@@ -29,14 +36,17 @@
 <div class="sourcebar">
   <div class="group source-title"><span class="light" id="light"></span><h2 id="source">デモ音源</h2><span class="badge" id="mood">準備中</span></div>
   <div class="group choices">
-    <button class="plain" id="demo" disabled><i data-icon="repeat"></i>デモに戻す</button>
-    <button id="import" disabled><i data-icon="folder"></i>WAVを開く</button>
+    <button class="plain" id="demo" aria-label="デモに戻す" title="デモに戻す" disabled><i data-icon="repeat"></i><span>デモに戻す</span></button>
+    <button id="import" aria-label="WAVを開く" disabled><i data-icon="folder"></i>WAVを開く</button>
     <input type="file" accept=".wav,audio/wav,audio/x-wav" id="file" hidden>
-    <button id="mic" disabled><i data-icon="mic"></i><span>マイクで録音</span></button>
-    <button id="end" hidden>録音終了</button>
+    <div id="captureControls">
+      <button id="mic" disabled><i data-icon="mic"></i><span>マイクで録音</span></button>
+      <button id="end" hidden>録音終了</button>
+    </div>
   </div>
 </div>
-<section class="panel transport" aria-label="再生">
+<button id="mixToggle" aria-expanded="false" aria-controls="transport"><i data-icon="volume"></i>波形・テンポ・音量 <span id="quickTempo"></span></button>
+<section id="transport" class="panel transport" aria-label="再生">
   <div class="scope">
     <canvas id="wave" aria-label="2小節のステレオ波形"></canvas>
     <span class="scope-label" id="scope-label">ループを準備しています…</span>
@@ -48,7 +58,7 @@
       <div class="counter"><span id="clock">0:00.0</span> <small id="length">/ 0:00.0</small></div>
     </div>
     <div class="bpm group" id="tempoControls" role="group" aria-label="テンポ">
-      <input aria-label="BPM" id="tempo" type="number" min="60" max="180" step="1" value="100" disabled>
+      <input aria-label="BPM" id="tempo" type="number" inputmode="numeric" min="60" max="180" step="1" value="100" disabled>
       <small>BPM</small>
       <button id="minus" aria-label="テンポを下げる" disabled>−</button>
       <input id="tempoSlider" aria-label="テンポ（BPM）" type="range" min="60" max="180" step="1" value="100" disabled>
@@ -66,6 +76,7 @@
    <button class="compact" id="accent" aria-pressed="false"><i data-icon="accent"></i>強弱</button>
   </div>
  </div>
+ <p id="recordHint" hidden>「ループを固定」でステップを編集できます。</p>
  <div class="panel pattern">
    <div id="parts" aria-label="ステップの表示範囲">
     <button aria-pressed="true">01 – 08</button><button>09 – 16</button>
@@ -78,6 +89,7 @@
 <section id="fx" hidden>
  <div class="section-title"><div class="group"><h2>ポストFX</h2><small id="fx-count"></small></div>
  <div class="group"><button class="compact" id="bypass">全体バイパス</button><button class="compact" id="reset-fx">初期化</button></div></div>
+ <div id="fxPicker" role="group" aria-label="エフェクトを選択"></div>
  <div id="rack"></div>
 </section>
 <section id="log" hidden>
@@ -86,6 +98,7 @@
 </section>
 <footer><span><i data-icon="shield"></i>端末内で処理・音声の送信なし</span><span>48 kHz　/　Stereo　 ·　 <a href="./NOTICE.txt">ライセンス</a></span></footer>
 </main>
+<div id="mobileDock"><div id="dockControls"></div></div>
 <dialog id="options">
 <form method="dialog">
  <div class="group"><h2>設定</h2><button class="icon" aria-label="閉じる"><i data-icon="close"></i></button></div>
@@ -94,6 +107,12 @@
  <label class="check"><input type="checkbox" id="echo" checked> マイクのエコーキャンセル</label>
  <p>次の録音・音源読み込みから反映します。デモの代わりに周囲の音だけで演奏するには「マイクで録音」を押してください。音を拾い直さないよう、イヤホンをおすすめします。</p>
  <p>録音中はこのタブを開いたままにしてください。マイクと読み込んだ音は端末内で処理し、ページを閉じると消えます。端末に残したい演奏はWAVで保存してください。</p>
+ <section id="installPanel">
+   <h3>ホーム画面で使う</h3>
+   <p id="offlineStatus" role="status">オフライン対応を確認中…</p>
+   <button type="button" id="installApp" class="outlined" hidden>アプリをインストール</button>
+   <p id="installHelp">ブラウザのメニューから「ホーム画面に追加」または「アプリをインストール」を選びます。</p>
+ </section>
  <button class="primary">完了</button>
 </form>
 </dialog>

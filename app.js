@@ -1,4 +1,4 @@
-import { mountEffects } from './effects.js?v=dynamics1';
+import { mountEffects } from './effects.js?v=mobile1';
 const $ = id => document.getElementById(id);
 const paths = {
   grid:'M3 4h7v6H3z M14 4h7v6h-7z M3 14h7v6H3z M14 14h7v6h-7z',
@@ -57,14 +57,40 @@ function initWorker() {
   };
   worker.onerror=()=>{for(const task of pending.values())task.reject(new Error('音声処理に失敗しました。ページを再読み込みしてください。'));pending.clear();releaseMic()};
 }
+// Keep one set of controls and event handlers when rotating the device.
+const phone=matchMedia('(max-width:650px), (pointer:coarse) and (max-width:960px)');
+const playback=document.querySelector('.playback'),navigation=document.querySelector('nav');
+function layout(){
+  const small=phone.matches;
+  document.documentElement.classList.toggle('handheld',small);
+  if(small){
+    $('dockControls').append(playback,$('captureControls'));
+    $('mobileDock').append(navigation);
+  }else{
+    document.querySelector('.transport-controls').prepend(playback);
+    document.querySelector('.choices').append($('captureControls'));
+    document.querySelector('.actions').before(navigation);
+  }
+  waveImage=null;
+}
+phone.addEventListener('change',layout);
+layout();
+document.body.dataset.page=activePage;
+$('mixToggle').onclick=()=>{
+  const open=$('mixToggle').getAttribute('aria-expanded')!=='true';
+  $('mixToggle').setAttribute('aria-expanded',open);
+  waveImage=null;
+};
 function selectPage(page) {
   activePage=page;
+  document.body.dataset.page=page;
   for(const id of ['seq','fx','log'])$(id).hidden=id!==page;
   for(const b of document.querySelectorAll('.tab')){
     b.classList.toggle('active',b.dataset.page===page);
     b.setAttribute('aria-pressed',String(b.dataset.page===page));
   }
   if(page==='fx')effects?.show();
+  if(phone.matches)window.scrollTo(0,0);
 }
 for(const b of document.querySelectorAll('.tab'))b.onclick=()=>selectPage(b.dataset.page);
 $('settings').onclick=()=>$('options').showModal();
@@ -170,6 +196,7 @@ function update(){
   $('mic').disabled=loading||requesting;
   $('mic').innerHTML=icon(recording?'hold':'mic')+(recording?'ループを固定':held?'録音を再開':'マイクで録音');
   $('mic').classList.toggle('recording',recording);
+  $('recordHint').hidden=!recording;
   $('end').hidden=!recording&&!held;
   $('end').textContent=recording?'録音終了':'固定を終了';
   $('demo').disabled=loading||requesting||recording;
@@ -293,6 +320,7 @@ function showTempo(bpm){
   desiredTempo=bpm;
   $('tempo').value=bpm;
   $('tempoSlider').value=bpm;
+  $('quickTempo').textContent=bpm+' BPM';
 }
 async function setTempo(value){
   const bpm=Number.isFinite(value)?Math.round(value):desiredTempo;
@@ -331,11 +359,41 @@ function spark(peaks){
   return '<svg class="spark" viewBox="0 0 72 28" preserveAspectRatio="none"><path stroke="currentColor" stroke-width=".75" d="'+path+'"/></svg>';
 }
 const parts=[...$('parts').children];
-parts.forEach((b,i)=>b.onclick=()=>{
+function choosePart(i){
   $('grid').dataset.part=i;
-  parts.forEach(el=>el.setAttribute('aria-pressed',el===b));
+  parts.forEach((el,j)=>el.setAttribute('aria-pressed',i===j));
+}
+parts.forEach((b,i)=>{
+  b.onclick=()=>choosePart(i);
+  // Some touch browsers suppress the compatibility click after a fast swipe.
+  // Commit on release inside the button as well. A scroll sends pointercancel.
+  b.onpointerup=e=>{
+    if(e.pointerType==='touch'&&e.isPrimary&&document.elementFromPoint(e.clientX,e.clientY)===b)choosePart(i);
+  };
 });
-parts[0].click();
+choosePart(0);
+// Horizontal swipes change the visible 8 steps. A drag must never edit the
+// step underneath the finger, and vertical pans remain browser scrolling.
+const pattern=$('grid');
+let gesture=null,ignoreTap=false;
+pattern.addEventListener('pointerdown',e=>{
+  ignoreTap=false;
+  gesture=phone.matches&&e.isPrimary&&e.pointerType!=='mouse'?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+});
+pattern.addEventListener('pointercancel',()=>{gesture=null});
+pattern.addEventListener('pointerup',e=>{
+  if(gesture?.id!==e.pointerId)return;
+  const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
+  gesture=null;
+  if(Math.abs(dx)<32||Math.abs(dx)<Math.abs(dy)*1.4)return;
+  ignoreTap=true;
+  const i=Math.max(0,Math.min(3,+pattern.dataset.part+(dx<0?1:-1)));
+  choosePart(i);
+});
+pattern.addEventListener('click',e=>{
+  if(ignoreTap&&e.detail){e.preventDefault();e.stopPropagation()}
+  ignoreTap=false;
+},true);
 function drawGrid(){
   const grid=$('grid'), panel=$('inspector');
   if(!mix){
@@ -363,11 +421,14 @@ function drawGrid(){
        <div class="ticks">${body}</div></div>`
     }).join('')+'</div>';
   grid.scrollLeft=left;
-  for(const b of grid.querySelectorAll('[data-pick]')) b.onclick=()=>{selected=+b.dataset.pick;drawGrid()};
+  for(const b of grid.querySelectorAll('[data-pick]')) b.onclick=()=>{
+    selected=+b.dataset.pick;drawGrid();
+    if(phone.matches)panel.scrollIntoView({block:'nearest'});
+  };
   for(const b of grid.querySelectorAll('.step')){
     const act=strong=>{selected=+b.dataset.lane;edit(strong?'accent':'step',+b.dataset.step)};
     b.onclick=e=>act(accent||e.shiftKey);
-    b.oncontextmenu=e=>{e.preventDefault();act(true)};
+    b.oncontextmenu=e=>{e.preventDefault();if(e.pointerType!=='touch')act(true)};
   }
   const t=mix.tracks.find(t=>t.edit.lane===selected);
   if(!t){panel.replaceChildren();return}
@@ -483,6 +544,7 @@ function animate(t){
 }
 window.addEventListener('resize',()=>{waveImage=null});
 async function start(){
+  showTempo(desiredTempo);
   update();monitorVolume();requestAnimationFrame(animate);
   try{
     initWorker();
