@@ -1,4 +1,4 @@
-import { mountEffects } from './effects.js';
+import { mountEffects } from './effects.js?v=dynamics1';
 const $ = id => document.getElementById(id);
 const paths = {
   grid:'M3 4h7v6H3z M14 4h7v6h-7z M3 14h7v6H3z M14 14h7v6h-7z',
@@ -79,7 +79,7 @@ for(const id of ['policy','sensitivity','echo','volume']){
 function sendCycle(reset=false,refresh=false) {
   if(!deck||!mix)return;
   const pcm=mix.pcm.slice();
-  deck.port.postMessage({pcm,rev:mix.rev,clear:reset,refresh},[pcm.buffer]);
+  deck.port.postMessage({pcm,rev:mix.rev,cycles:mix.cycles,clear:reset,refresh},[pcm.buffer]);
 }
 function monitorVolume(){
   const v=+$('volume').value;
@@ -113,7 +113,7 @@ async function audio(){
     ctx=new AudioContext({sampleRate:RATE,latencyHint:'interactive'});
     audioStart=(async()=>{
       if(!ctx.audioWorklet||ctx.sampleRate!==RATE)throw Error('48 kHzのAudioWorkletを使えるブラウザで開いてください。');
-      await ctx.audioWorklet.addModule('./deck.js');
+      await ctx.audioWorklet.addModule('./deck.js?v=dynamics1');
       deck=new AudioWorkletNode(ctx,'loop-deck',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{module}});
       deck.onprocessorerror=()=>{releaseMic();playing=false;update();fail('再生エンジンを開始できません。ページを再読み込みしてください。')};
       deck.port.onmessage=({data})=>{
@@ -125,7 +125,7 @@ async function audio(){
           request({op:'feed'},{input:data.input}).catch(fail);return;
         }
         if(data.input){consume(data);return}
-        if(playing){pos=data.pos;length=data.length;currentRev=data.rev}
+        if(playing||(data.sync&&data.rev===mix?.rev)){pos=data.pos;length=data.length;currentRev=data.rev}
       };
       gain=ctx.createGain();analyser=ctx.createAnalyser();analyser.fftSize=4096;
       deck.connect(analyser).connect(gain).connect(ctx.destination);
@@ -184,17 +184,21 @@ function update(){
   $('accent').disabled=recording||!mix;
   $('peak').textContent=mix?(20*Math.log10(Math.max(.00001,mix.peak))).toFixed(1)+' dB':'';
   $('peak').classList.toggle('clip',mix?.peak>1);
-  $('length').textContent='/ '+format(mix?.frames||0);
+  $('length').textContent='/ '+format(patternLength(mix));
+  $('export').title=mix?'WAV保存（'+mix.cycles*2+'小節）':'WAV保存';
   $('grid').classList.toggle('locked',recording);
 }
+const patternLength=m=>m?m.frames/m.cycles:0;
 function applyMix(res,reset=false,refresh=false){
   const previous=mix;
-  const retime=!reset&&previous&&previous.frames!==res.frames;
+  const retime=!reset&&previous&&patternLength(previous)!==patternLength(res);
+  const resize=!reset&&previous&&previous.cycles!==res.cycles;
   mix=res;waveImage=null;
-  if(retime&&!playing&&length){
-    pos=Math.floor(pos*res.frames/length);length=res.frames;currentRev=res.rev;
+  if((retime||resize)&&!playing&&length){
+    pos=Math.floor(pos*patternLength(res)/patternLength(previous))%res.frames;
+    length=res.frames;currentRev=res.rev;
   }else if(reset||!playing||!previous){pos=0;length=res.frames;currentRev=res.rev}
-  sendCycle(reset||(!playing&&!retime),refresh);
+  sendCycle(reset||(!playing&&!retime&&!resize),refresh);
   // A tempo-only revision leaves the pattern untouched. A mic capture
   // completed during release can also be included in this snapshot.
   if(!refresh&&(!retime||res.rev!==previous.rev+1)){
@@ -403,12 +407,13 @@ function fit(canvas){
   const c=canvas.getContext('2d');c.setTransform(scale,0,0,scale,0,0);
   return [c,w,h]
 }
-function drawWave(){
+function drawWave(pattern,offset){
   const [c,w,h]=fit($('wave'));
   if(!w||!h)return;
-  if(!waveImage||waveImage.width!==c.canvas.width||waveImage.height!==c.canvas.height){
+  if(!waveImage||waveImage.offset!==offset||waveImage.width!==c.canvas.width||waveImage.height!==c.canvas.height){
     const scale=Math.min(2,window.devicePixelRatio||1);
     waveImage=document.createElement('canvas');
+    waveImage.offset=offset;
     waveImage.width=c.canvas.width;waveImage.height=c.canvas.height;
     const p=waveImage.getContext('2d');p.scale(scale,scale);
     const mid=h*.56;
@@ -426,14 +431,14 @@ function drawWave(){
       const dx=w<600?2:2.5;
       for(let x=0;x<w;x+=dx){
         let peak=0;
-        for(let i=Math.floor(x/w*mix.frames);i<Math.min(mix.frames,Math.floor((x+dx)/w*mix.frames));i++)peak=Math.max(peak,Math.abs(mix.pcm[2*i]),Math.abs(mix.pcm[2*i+1]));
+        for(let i=offset+Math.floor(x/w*pattern);i<offset+Math.min(pattern,Math.floor((x+dx)/w*pattern));i++)peak=Math.max(peak,Math.abs(mix.pcm[2*i]),Math.abs(mix.pcm[2*i+1]));
         const a=Math.max(1,(h*.398)*Math.pow(peak/Math.max(.01,mix.peak),.63));
         p.fillRect(x,mid-a,dx*.72,2*a);
       }
     }
   }
   c.clearRect(0,0,w,h);c.drawImage(waveImage,0,0,w,h);
-  const x=Math.max(1,length?pos/length*w:0);
+  const x=Math.max(1,pattern?(pos%pattern)/pattern*w:0);
   c.fillStyle='#c4ff8012';c.fillRect(0,0,x,h);c.fillStyle='#d4fb89';c.fillRect(x-1,0,2,h);
   c.beginPath();c.moveTo(x-6,0);c.lineTo(x+6,0);c.lineTo(x,8);c.fill();
   if(recording){c.fillStyle='#ff8376';c.fillRect(0,h-3,w*Math.min(1,micLevel*2),3)}
@@ -457,11 +462,13 @@ function animate(t){
   requestAnimationFrame(animate);
   if(t-last<25)return;
   last=t;
-  drawWave();
+  const pattern=patternLength(mix);
+  const cycle=pattern?Math.floor(pos/pattern)%mix.cycles:0;
+  drawWave(pattern,cycle*pattern);
   drawLevel();
-  $('clock').textContent=format(pos);
+  $('clock').textContent=format(pattern?pos%pattern:0);
   if(activePage==='seq'){
-    const col=playing&&length?Math.floor(32*pos/length):-1;
+    const col=playing&&pattern?Math.floor(32*(pos%pattern)/pattern):-1;
     if(col!==playColumn){
       parts.forEach((b,i)=>b.classList.toggle('playing',i===Math.floor(col/8)));
       document.querySelectorAll('.now').forEach(el=>el.classList.remove('now'));
@@ -471,7 +478,7 @@ function animate(t){
   }
   if(activePage==='fx'&&effects){
     if(analyser&&playing)analyser.getByteFrequencyData(fft);else fft.fill(0);
-    effects.draw(fft,playing?mix?.meters[Math.floor(pos/768)]:null);
+    effects.draw(fft,mix,pos,playing);
   }
 }
 window.addEventListener('resize',()=>{waveImage=null});
@@ -479,7 +486,7 @@ async function start(){
   update();monitorVolume();requestAnimationFrame(animate);
   try{
     initWorker();
-    const response=await fetch('./nature.wasm?v=tempo1');
+    const response=await fetch('./nature.wasm?v=dynamics1');
     if(!response.ok)throw Error('エンジンを読み込めませんでした。');
     module=await WebAssembly.compile(await response.arrayBuffer());
     const {defaults}=await request({op:'init'},{module});

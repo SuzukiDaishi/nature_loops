@@ -1,7 +1,11 @@
-const names={eq:'EQ',dispersion:'Phase EQ',resonator:'Resonater',pitch:'Colorlizer',saturation:'サチュレーター',compressor:'コンプ',limiter:'リミッター'};
+const names={ducking:'Ducking',gate:'Gate',eq:'EQ',dispersion:'Phase EQ',resonator:'Resonater',pitch:'Colorlizer',saturation:'サチュレーター',compressor:'コンプ',limiter:'リミッター'};
 const ids=Object.keys(names);
-const colors=['#5edbc6','#7fbaff','#fbc469','#c3a3fa','#ffa56c','#caf67c','#ff8098'];
+const colors=['#7edcf7','#97f3b9','#5edbc6','#7fbaff','#fbc469','#c3a3fa','#ffa56c','#caf67c','#ff8098'];
+const meterTap={eq:1,dispersion:2,resonator:3,pitch:4,saturation:5,compressor:6,limiter:7};
+const gateParams=[['threshold','しきい値',-80,0,.1,'dB'],['attack','アタック',.1,100,.1,'ms'],['hold','ホールド',0,500,1,'ms'],['release','リリース',5,2000,1,'ms']];
 const params={
+  ducking:[['interval','間隔',1,8,1,'拍'],['first','開始拍',1,8,1,'拍目'],['depth','減衰量',0,48,.1,'dB'],['attack','アタック',.1,50,.1,'ms'],...gateParams.slice(2)],
+  gate:gateParams,
   resonator:[['hz','共鳴周波数',40,2000,1,'Hz'],['decay','減衰',40,2000,1,'ms']],
   pitch:[],
   saturation:[['drive','ドライブ',0,24,.1,'dB']],
@@ -26,7 +30,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
   const bands=id=>phase(id)?fx.dispersion.curve.bands:fx.eq.bands;
   const active=id=>bands(id)[select[id]];
   function status(){
-    $('fx-count').textContent=ids.filter(k=>fx[k].on).length+' / 7  ON';
+    $('fx-count').textContent=ids.filter(k=>fx[k].on).length+' / '+ids.length+'  ON';
     $('bypass').textContent=fx.bypass?'FXに戻す':'全体バイパス';
     $('bypass').setAttribute('aria-pressed',fx.bypass);
     $('rack').classList.toggle('bypassed',fx.bypass);
@@ -64,6 +68,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
     const el=document.createElement('label');
     el.innerHTML=`<span>${label}</span><input type="range" aria-label="${label}" min="${lo}" max="${hi}" step="${step}"><output></output>`;
     const input=el.querySelector('input'),val=el.querySelector('output');
+    input.dataset.param=k;
     const scale=k==='mix'?100:1, log=k==='hz'||k==='q'||k==='width_oct';
     if(log){input.min=0;input.max=1000;input.step=1}
     const display=()=>{
@@ -122,6 +127,31 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
       }else{
         for(const args of params[id])slider(controls,fx[id],...args,id);
         if('mix' in fx[id])mixControl(controls,id)
+        if(id==='gate')bindThreshold(canvas,controls);
+        if(id==='ducking'){
+          const first=controls.querySelector('[data-param=first]');
+          const updateFirst=()=>{
+            const n=fx.ducking.interval;
+            first.max=Math.max(2,n);
+            first.disabled=n===1;
+            if(fx.ducking.first>n){
+              first.value=n;
+              first.dispatchEvent(new Event('input'));
+            }
+          };
+          controls.querySelector('[data-param=interval]').addEventListener('input',updateFirst);
+          updateFirst();
+          canvas.title='拍をクリックしてダッキングの開始拍を変更';
+          canvas.onclick=e=>{
+            const box=canvas.getBoundingClientRect();
+            const beat=clamp(Math.floor(8*(e.clientX-box.left)/box.width),0,7);
+            first.value=1+(8*(+canvas.dataset.pass||0)+beat)%fx.ducking.interval;
+            first.dispatchEvent(new Event('input'));
+          };
+          const hint=document.createElement('div');hint.className='graph-tip';
+          hint.textContent='対象の拍で鳴り始める音を残し、他の音を下げます。発音のない拍はスキップします。';
+          panel.append(hint);
+        }
       }
     }
   }
@@ -144,6 +174,39 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
     base.onchange=()=>{fx.pitch.notes=shifted(fx.pitch.notes,(12+Number(base.value)-root)%12);root=+base.value;refresh();change('pitch')};
     scale.onchange=()=>{if(scales[scale.value])fx.pitch.notes=shifted(scales[scale.value],root);refresh();change('pitch')};
     mixControl(controls,'pitch');refresh();
+    const wet=fx.pitch.wet_gate;
+    const section=document.createElement('section');
+    section.className='wet-gate';
+    section.innerHTML='<div class="wet-display"><div class="effect-name"><h3>Wet Gate</h3><small>加工音のみ</small></div><canvas class="plot" aria-label="Wet Gate グラフ"></canvas></div><div class="fx-controls"></div>';
+    const power=button(wet.on?'ON':'OFF',()=>{
+      wet.on=!wet.on;
+      if(wet.on&&!fx.pitch.on)body.parentElement.querySelector('.power').click();
+      power.setAttribute('aria-pressed',wet.on);power.textContent=wet.on?'ON':'OFF';
+      change('pitch',true);
+    },'compact wet-power');
+    power.setAttribute('aria-label','Wet Gate オン・オフ');
+    power.setAttribute('aria-pressed',wet.on);
+    section.querySelector('.effect-name').append(power);
+    const wetControls=section.lastElementChild;
+    for(const args of gateParams)slider(wetControls,wet,...args,'pitch');
+    plots.wet=section.querySelector('canvas');bindThreshold(plots.wet,wetControls);
+    body.append(section);
+  }
+
+  function bindThreshold(canvas,controls){
+    const input=controls.querySelector('[data-param=threshold]');
+    canvas.title='上下にドラッグしてしきい値を変更';
+    canvas.classList.add('threshold-plot');
+    const move=e=>{
+      const box=canvas.getBoundingClientRect();
+      input.value=-80*clamp((e.clientY-box.top-26)/(box.height-35),0,1);
+      input.dispatchEvent(new Event('input'));
+    };
+    canvas.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0)return;
+      canvas.setPointerCapture(e.pointerId);move(e);
+    };
+    canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))move(e)};
   }
 
   function add(id,hz,amount,source){
@@ -333,10 +396,76 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
   }
   const RATE=48000;
   const tails=new Map();
-  function draw(fft,meter){
+  // Show the rendered reduction for the current two bars, including the
+  // release from the previous pass. All three plots use the audio clock.
+  function dynamics(id,canvas,mix,pos,playing,col){
+    if(!canvas?.isConnected)return;
+    const [c,w,h]=fit(canvas);if(!w)return;
+    const duck=id==='ducking',wet=id==='wet';
+    const cfg=wet?fx.pitch.wet_gate:fx[id];
+    const enabled=cfg.on&&!fx.bypass&&(!wet||(fx.pitch.on&&fx.pitch.mix>0))&&(!duck||cfg.depth>0);
+    const tap=duck?4:wet?3:2;
+    const frames=mix?mix.frames/mix.cycles:1;
+    const pass=mix?Math.floor(pos/frames)%mix.cycles:0;
+    if(duck&&canvas.dataset.pass!==String(pass))canvas.dataset.pass=pass;
+    const phase=pos%frames/frames;
+    const meter=t=>mix?.meters[Math.floor((pass+t)*frames/768)];
+    const t=26,b=h-(duck?22:9);
+    const y=db=>t+clamp(-db/80,0,1)*(b-t);
+    const gr=level=>enabled?(level?.[1][tap]||0):0;
+    c.clearRect(0,0,w,h);
+    c.font='11px monospace';
+    for(let i=0;i<8;i++){
+      const x=i*w/8;
+      c.fillStyle='#253032';c.fillRect(x,t,1,b-t);
+      if(duck){
+        const target=(pass*8+i)%cfg.interval===cfg.first-1;
+        const hit=target&&mix?.tracks.some(({edit:e})=>e.mode!=='loop'&&e.steps.includes(i*4));
+        if(hit){
+          c.fillStyle=col+'12';c.fillRect(x,t,w/8,b-t);
+          c.fillStyle=col;c.fillRect(x,t,2,b-t);
+        }
+        c.fillStyle=hit?col:target?'#a9b7b9':'#627779';
+        c.fillText(String(i+1).padStart(2,'0'),x+5,h-7);
+      }
+    }
+    for(let i=0;i<=4;i++){c.fillStyle='#263335';c.fillRect(0,t+(b-t)*i/4,w,1)}
+    c.beginPath();
+    for(let x=0;x<w;x+=2){
+      const m=meter(x/w);
+      const level=wet?m?.[2][1]:enabled&&!duck?m?.[2][0]:m?.[0][0];
+      const value=20*Math.log10(Math.max(.0001,level||0));
+      const top=duck?b-(b-t)*Math.min(1,Math.sqrt(level||0)):y(value);
+      c.fillStyle=col+(enabled?'65':'39');c.fillRect(x,b,1.45,top-b);
+      c.lineTo(x,t+(b-t)*Math.min(1,gr(m)/(duck?Math.max(12,cfg.depth*1.15):60)));
+    }
+    if(enabled){c.strokeStyle=col;c.lineWidth=1.8;c.stroke()}
+    if(!duck){
+      const threshold=y(cfg.threshold);
+      c.fillStyle='#070c114d';c.fillRect(0,threshold,w,b-threshold);
+      c.setLineDash([5,3]);c.strokeStyle='#ffc37d';c.lineWidth=1.4;
+      c.beginPath();c.moveTo(0,threshold);c.lineTo(w,threshold);c.stroke();c.setLineDash([]);
+      c.fillStyle='#ffc37d';c.fillRect(w-8,threshold-3,8,6);
+    }
+    const reduction=gr(meter(phase));
+    c.fillStyle=col;c.textAlign='left';
+    const loop=mix?.cycles>1?'  ·  '+(pass+1)+'/'+mix.cycles+' 周  ·  WAV '+2*mix.cycles+' 小節':'';
+    c.fillText(duck?cfg.interval+' 拍ごと'+loop:wet?'WET':'INPUT',9,16,w-102);
+    c.textAlign='right';
+    c.fillStyle=enabled?'#e3f5ed':'#93a6a7';
+    c.fillText(enabled?(reduction>70?'CLOSED':'GR  '+reduction.toFixed(1)+' dB'):'OFF',w-9,16);
+    c.textAlign='left';
+    if(playing&&mix){c.fillStyle='#f4fff0';c.fillRect(phase*w,t,1.5,b-t)}
+  }
+  function draw(fft,mix,pos,playing){
+    const meter=playing?mix?.meters[Math.floor(pos/768)]:null;
     for(const id of zoom?[zoom]:ids){
       const i=ids.indexOf(id),state=fx[id];
+      if(id==='gate'||id==='ducking'){
+        dynamics(id,plots[id],mix,pos,playing,colors[i]);continue;
+      }
       if(id==='pitch'){
+        dynamics('wet',plots.wet,mix,pos,playing,colors[i]);
         document.querySelectorAll('.key').forEach((btn,n)=>{
           let v=0;
           for(let j=3;j<=7;j++)v=Math.max(v,fft[Math.round(440*2**((j*12+n-69)/12)*4096/RATE)]||0);
@@ -352,10 +481,10 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
       for(let j=1;j<8;j++)c.fillRect(j*w/8,0,1,h);
       for(let j=1;j<4;j++)c.fillRect(0,j*h/4,w,1);
       c.lineWidth=1.6;c.strokeStyle=color;
-      const v=meter?.[0]?.[i+1]||0;
+      const v=meter?.[0]?.[meterTap[id]]||0;
       if(id==='compressor'||id==='limiter'){
         if(!tails.has(id))tails.set(id,[]);
-        const tail=tails.get(id),gr=meter?.[1]?.[i-5]||0;
+        const tail=tails.get(id),gr=meter?.[1]?.[id==='compressor'?0:1]||0;
         tail.push([v,gr]);if(tail.length>90)tail.shift();
         const db=id==='compressor'?state.threshold:state.ceiling;
         c.fillStyle=color+'99';c.fillRect(0,6-db*(h-10)/54,w,1);
@@ -388,9 +517,10 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
   });
   try{
     const saved=JSON.parse(localStorage.getItem(key));
-    if(saved&&ids.every(id=>typeof saved[id]?.on==='boolean')&&saved.eq.bands.length===16&&saved.dispersion.curve.bands.length===16){
-      fx=saved;
-      request({op:'fx',settings:saved}).catch(()=>{fx=clone(defaults);show()});
+    if(saved&&Object.keys(meterTap).every(id=>typeof saved[id]?.on==='boolean')&&saved.eq.bands.length===16&&saved.dispersion.curve.bands.length===16){
+      // Older seven-stage presets have no beat or gate controls.
+      fx={...clone(defaults),...saved,pitch:{...clone(defaults.pitch),...saved.pitch}};
+      request({op:'fx',settings:fx}).catch(()=>{fx=clone(defaults);show()});
     }
   }catch{}
   return {show,draw};

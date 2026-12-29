@@ -20,7 +20,8 @@ class LoopDeck extends AudioWorkletProcessor {
       if (data.pcm) {
         const ptr = api.stereo(data.pcm.length / 2);
         new Float32Array(api.memory.buffer,ptr,data.pcm.length).set(data.pcm);
-        api.queue(data.rev, data.refresh ? 1 : 0);
+        api.queue(data.rev, data.refresh ? 1 : 0, data.cycles);
+        if(!this.running)this.port.postMessage({sync:true,pos:api.position(),length:api.length(),rev:api.playing()});
       }
       if (data.running !== undefined) this.running = data.running;
     };

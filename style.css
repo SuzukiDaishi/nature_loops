@@ -119,13 +119,24 @@ footer a{color:inherit}
 .effect-name{margin-bottom:14px}
 .effect-name small,.effect-name h3{color:var(--c)}
 .effect-name h3{margin-right:auto}
-.power{font-family:var(--mono);color:var(--muted);width:51px}
+.power,.wet-power{font-family:var(--mono);color:var(--muted);width:51px}
 .plot{width:100%;height:105px;display:block;border-radius:7px;background:var(--well)}
 .eq canvas,.dispersion canvas{cursor:crosshair;touch-action:none}
 .effect .fx-controls{display:grid;gap:10px;margin-top:14px}
 .fx-controls label{display:grid;grid-template-columns:66px 1fr 72px;gap:5px}
+.threshold-plot{cursor:ns-resize;touch-action:none}
+.gate .plot,.wet-gate .plot{height:126px}
+.ducking{grid-column:span 2}
+.ducking .fxbody,.wet-gate{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,37%);align-items:center;gap:24px}
+.ducking .plot{height:186px;cursor:pointer}
+.ducking .fx-controls,.wet-gate .fx-controls{margin:0;gap:15px}
+.ducking .graph-tip{font-size:12px;line-height:1.6}
 .pitch{grid-column:1/-1}
 .pitch .fxbody{display:grid;grid-template-columns:1fr 250px;gap:25px;align-items:center}
+.wet-gate{grid-column:1/-1;border-top:1px solid var(--line);padding-top:16px}
+.wet-gate .effect-name{margin-bottom:9px}
+.wet-gate h3{font-size:14px}
+.wet-gate .effect-name small{color:var(--muted)}
 .keyboard{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
 .key{height:80px;padding:0 0 6px;align-items:flex-end;border-radius:6px;color:#a7b0ae;font:12px var(--mono);background:linear-gradient(to top,#5a516a var(--energy),#151a1c var(--energy))}
 .key[aria-pressed=true]{color:#e9dcff;border-color:#ae95e4;background:linear-gradient(to top,#8163b4 var(--energy),#3c3151 var(--energy))}
@@ -153,6 +164,13 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
   .wrap{width:96%}
   nav{gap:9px}
   #rack{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ducking{grid-column:auto}
+  .ducking .fxbody{display:block}
+  .ducking .plot{height:115px}
+  .ducking .fx-controls{margin-top:12px;gap:10px}
+  .gate .plot{height:175px}
+  .gate .fx-controls{gap:15px}
+  #rack:not(.zoom){grid-auto-flow:dense}
   #inspector{gap:12px;padding:15px 12px}
   #inspector label{gap:6px}
   .chosen{min-width:122px}
@@ -187,7 +205,7 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
  .track,.ruler small{position:sticky;left:0;z-index:2;background:var(--panel);box-shadow:0 0 0 8px var(--panel)}
  .track .spark{display:none}
  .selected .track{background:color-mix(in srgb,var(--c) 9%,var(--panel))}
- .pitch .fxbody,.zoom .fxbody{grid-template-columns:1fr;gap:12px}
+ .pitch .fxbody,.zoom .fxbody,.wet-gate{grid-template-columns:minmax(0,1fr);gap:12px}
  .zoom .plot{height:276px}
  .event{grid-template-columns:repeat(4,1fr)}
 }
@@ -246,6 +264,8 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
  #inspector label{grid-column:1/-1;grid-row:auto;gap:18px}
  #inspector label input{min-width:0}
  #rack{grid-template-columns:minmax(0,1fr)}
+ .gate .plot,.ducking .plot{height:136px}
+ .gate .fx-controls,.wet-gate .fx-controls{gap:11px}
  .zoom .fxbody{display:block}
  .zoom .fx-controls{margin-top:12px}
  .graph-tip{font-size:11px}
