@@ -1,4 +1,4 @@
-import { mountEffects } from './effects.js?v=mobile1';
+import { mountEffects } from './effects.js?v=rack08';
 const $ = id => document.getElementById(id);
 const paths = {
   grid:'M3 4h7v6H3z M14 4h7v6h-7z M3 14h7v6H3z M14 14h7v6h-7z',
@@ -548,11 +548,11 @@ async function start(){
   update();monitorVolume();requestAnimationFrame(animate);
   try{
     initWorker();
-    const response=await fetch('./nature.wasm?v=dynamics1');
+    const response=await fetch('./nature.wasm?v=rack08');
     if(!response.ok)throw Error('エンジンを読み込めませんでした。');
     module=await WebAssembly.compile(await response.arrayBuffer());
-    const {defaults}=await request({op:'init'},{module});
-    effects=mountEffects({$,fit,request,defaults,fail,apply:res=>{if(res.frames)applyMix(res,false,true)},busy:b=>{fxPending=b;update()}});
+    const {defaults,divisions}=await request({op:'init'},{module});
+    effects=mountEffects({$,fit,request,defaults,divisions,fail,apply:res=>{if(res.frames)applyMix(res,false,true)},busy:b=>{fxPending=b;update()}});
     if(activePage==='fx')effects.show();
     await openFile();
   } catch(e){$('scope-label').textContent='読み込みに失敗しました。ページを再読み込みしてください。';fail(e)}

@@ -2,7 +2,7 @@
 :root{color-scheme:dark;--bg:#101415;--panel:#191f20;--soft:#242c2d;--line:#303a3b;--well:#0b1011;--muted:#a2b0ae;--ink:#eff5f2;--lime:#c8f77a;--mint:#62dbbb;--mono:Consolas,'SFMono-Regular',monospace;font:14px/1.5 'Segoe UI','Yu Gothic UI','Hiragino Sans',Meiryo,sans-serif;color:var(--ink);background:var(--bg);accent-color:var(--lime)}
 html{scrollbar-gutter:stable}
 #captureControls{display:contents}
-#mobileDock,#mixToggle,#fxPicker,#recordHint{display:none}
+#mobileDock,#mixToggle,#recordHint{display:none}
 #installPanel{display:grid;gap:7px;padding-top:14px;border-top:1px solid var(--line)}
 #installPanel h3{font-size:14px}
 #offlineStatus{color:var(--mint)}
@@ -116,7 +116,35 @@ footer{margin:20px 0 22px;color:#8b9999;font-size:12px}
 footer span{gap:6px}
 footer a{color:inherit}
 
-#rack{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#rack{display:flex;gap:12px;flex-wrap:wrap}
+#rack:not(.zoom)>.effect{flex:1 0 calc((100% - 24px)/3);min-width:0}
+#rack:not(.zoom)>.ducking{flex-basis:calc((200% - 12px)/3)}
+#rack:not(.zoom)>.effect.pitch{flex-basis:100%}
+.order-tools{display:flex;align-items:center;gap:7px;margin:8px 0;font-size:13px}
+.order-help{color:var(--muted);font-size:12px;margin-left:5px}
+#fx-order-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.order-tools button{flex:none}
+#order-back{margin-left:auto}
+#fxPicker{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0 0 14px}
+#fxPicker .fx-choice{display:flex;justify-content:start;position:relative;gap:6px;padding:0 7px 0 0;min-height:38px;touch-action:pan-y;color:#c3cdca;font-size:12px;background:var(--panel);border-color:var(--line);cursor:grab;user-select:none}
+#fxPicker .fx-choice.enabled{color:var(--c);border-color:color-mix(in srgb,var(--c) 46%,var(--line));background:color-mix(in srgb,var(--c) 9%,var(--panel))}
+#fxPicker .fx-choice[aria-pressed=true],#fxPicker .fx-choice:hover{border-color:var(--c);color:var(--c)}
+#fxPicker .fx-choice[aria-pressed=true]{box-shadow:inset 0 -2px var(--c)}
+.fx-choice .grip{color:var(--c);font:11px var(--mono);align-self:stretch;min-width:36px;display:flex;align-items:center;justify-content:center;gap:5px}
+.fx-choice .grip:before{content:'';width:10px;height:15px;background:radial-gradient(circle,currentColor 1px,transparent 1.4px) 0 0/5px 5px}
+.fx-choice.enabled .grip:before{filter:drop-shadow(0 0 3px var(--c))}
+.grip{touch-action:none;user-select:none;cursor:grab;-webkit-touch-callout:none}
+#rack:not(.zoom) .effect-name h3{cursor:grab;user-select:none}
+#rack>.effect{position:relative}
+#fx .moving{opacity:.55}
+#fx :is(.insert-left,.insert-right){outline:2px solid var(--c);outline-offset:-1px}
+#fx .insert-left{box-shadow:inset 4px 0 var(--c)}
+#fx .insert-right{box-shadow:inset -4px 0 var(--c)}
+.fx-ghost{pointer-events:none;position:fixed;z-index:30;box-shadow:0 5px 16px #0007;border-radius:7px;color:#0a1613;padding:10px 18px;font-size:14px;font-weight:650}
+.delay-mode{display:grid;grid-template-columns:1fr .72fr 1.4fr;gap:6px}
+.delay-mode .compact{padding:0 3px}
+.delay .fx-controls select{grid-column:2/-1;width:100%}
+.delay .plot{touch-action:none;cursor:crosshair}
 #rack.zoom{display:block}
 .effect{padding:15px 16px 18px;overflow:visible}
 .effect.on{border-color:color-mix(in srgb,var(--c) 48%,#24302e)}
@@ -127,13 +155,7 @@ footer a{color:inherit}
 .power,.wet-power{font-family:var(--mono);color:var(--muted);width:51px}
 .plot{width:100%;height:105px;display:block;border-radius:7px;background:var(--well)}
 .eq canvas,.dispersion canvas,.granular canvas,.reverb canvas{cursor:crosshair;touch-action:none}
-@media(min-width:1041px){
-  #rack:not(.zoom){grid-template-columns:repeat(6,minmax(0,1fr))}
-  #rack:not(.zoom) .effect{grid-column:span 2}
-  #rack:not(.zoom) .ducking{grid-column:span 4}
-  #rack:not(.zoom) .pitch{grid-column:1/-1}
-  #rack:not(.zoom) :is(.granular,.reverb){grid-column:span 3}
-}
+
 .effect .fx-controls{display:grid;gap:10px;margin-top:14px}
 .fx-controls label{display:grid;grid-template-columns:66px 1fr 72px;gap:5px}
 .threshold-plot{cursor:ns-resize;touch-action:none}
@@ -175,14 +197,15 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
 @media(max-width:1040px){
   .wrap{width:96%}
   nav{gap:9px}
-  #rack{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #rack:not(.zoom)>.effect{flex-basis:calc((100% - 12px)/2)}
+  #fxPicker{grid-template-columns:repeat(4,minmax(0,1fr))}
   .ducking{grid-column:auto}
   .ducking .fxbody{display:block}
   .ducking .plot{height:115px}
   .ducking .fx-controls{margin-top:12px;gap:10px}
   .gate .plot{height:175px}
   .gate .fx-controls{gap:15px}
-  #rack:not(.zoom){grid-auto-flow:dense}
+
   #inspector{gap:12px;padding:15px 12px}
   #inspector label{gap:6px}
   .chosen{min-width:122px}
@@ -311,12 +334,21 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
  #reverse{grid-column:3;grid-row:1}
  #inspector label{grid-column:1/-1;grid-row:auto;gap:12px;font-size:13px}
  #inspector label input{min-width:0}
- #fxPicker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 12px}
- #fxPicker .fx-choice{display:flex;gap:6px;justify-content:start;min-height:44px;background:var(--panel);color:#bdcbca;padding:0 8px;border-color:var(--line);font-size:12px}
- #fxPicker .fx-choice:before{content:'';height:7px;width:7px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--c);flex:none}
- #fxPicker .enabled:before{background:var(--c);box-shadow:0 0 8px color-mix(in srgb,var(--c) 55%,transparent)}
- #fxPicker .fx-choice[aria-pressed=true]{border-color:var(--c);color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--panel))}
- #rack{grid-template-columns:minmax(0,1fr)}
+ #fxPicker{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+ #fxPicker .fx-choice{font-size:12px;min-height:46px;gap:1px;padding:0}
+ #fxPicker .fx-choice[aria-pressed=true]{box-shadow:inset 0 -3px var(--c)}
+ #fxPicker .fx-choice .grip{min-width:34px;flex-direction:column;gap:2px;font-size:10px}
+ #fxPicker .grip:before{width:15px;height:10px}
+ .order-tools{font-size:12px;gap:5px;min-height:44px}
+ #fx-order-label{max-height:40px}
+ .order-help{display:none}
+ .order-tools button.compact{padding:0 9px;font-size:12px}
+ #fx-order-label{white-space:normal;line-height:1.3}
+ #rack{display:block}
+ #rack .effect-name .grip{cursor:default;touch-action:pan-y}
+ #rack:not(.zoom) .effect-name h3{cursor:default}
+ .delay-mode{margin:5px 0 7px}
+ .delay-mode button.compact{padding-inline:0}
  #rack:not(.zoom) .effect:not(.focused){display:none}
  .effect{padding:12px}
  .effect-name{margin-bottom:10px}
@@ -363,7 +395,9 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
  #play{width:46px}
  #captureControls button{padding:0 8px;font-size:12px;gap:4px}
  #captureControls:has(#end:not([hidden])) svg{display:none}
- #fxPicker .fx-choice{padding:0 5px;gap:4px;font-size:11px}
+ #fxPicker .fx-choice{font-size:10px}
+ #fxPicker .fx-choice .grip{min-width:30px}
+ .order-tools button.compact{padding-inline:7px}
  .transport-controls{padding-inline:5px}
  .source-title .badge{display:none}
  #inspector{gap:5px;padding:8px}
@@ -382,7 +416,8 @@ dialog p{font-size:13px;line-height:1.8;color:#b0bfbc}
  #mobileDock .tab svg{display:none}
  #dockControls{gap:12px}
  #captureControls button{padding:0 8px}
- #fxPicker{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #fxPicker{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #fxPicker .fx-choice{font-size:11px}
  .lane{display:grid;grid-template-columns:126px minmax(0,1fr);min-height:52px;padding:3px 0}
  .track .spark{display:none}
  .ruler small{display:block;box-shadow:none}

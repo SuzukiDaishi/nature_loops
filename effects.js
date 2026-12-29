@@ -1,7 +1,7 @@
-const names={ducking:'Ducking',gate:'Gate',eq:'EQ',dispersion:'Phase EQ',resonator:'Resonater',pitch:'Colorlizer',granular:'Granular',reverb:'リバーブ',saturation:'サチュレーター',compressor:'コンプ',limiter:'リミッター'};
+const names={ducking:'Ducking',gate:'Gate',eq:'EQ',dispersion:'Phase EQ',resonator:'Resonater',pitch:'Colorlizer',granular:'Granular',reverb:'リバーブ',saturation:'サチュレーター',compressor:'コンプ',limiter:'リミッター',delay:'Delay'};
 const ids=Object.keys(names);
-const colors=['#7edcf7','#97f3b9','#5edbc6','#7fbaff','#fbc469','#c3a3fa','#f998d0','#7fe0d7','#ffa56c','#caf67c','#ff8098'];
-const meterTap={eq:1,dispersion:2,resonator:3,pitch:4,granular:5,reverb:6,saturation:7,compressor:8,limiter:9};
+const colors=['#7edcf7','#97f3b9','#5edbc6','#7fbaff','#fbc469','#c3a3fa','#f998d0','#7fe0d7','#ffa56c','#caf67c','#ff8098','#9da9ff'];
+const meterTap={eq:1,dispersion:2,resonator:3,pitch:4,granular:5,reverb:6,saturation:7,compressor:8,limiter:9,delay:10};
 const gateParams=[['threshold','しきい値',-80,0,.1,'dB'],['attack','アタック',.1,100,.1,'ms'],['hold','ホールド',0,500,1,'ms'],['release','リリース',5,2000,1,'ms']];
 const params={
   ducking:[['interval','間隔',1,8,1,'拍'],['first','開始拍',1,8,1,'拍目'],['depth','減衰量',0,48,.1,'dB'],['attack','アタック',.1,50,.1,'ms'],...gateParams.slice(2)],
@@ -26,28 +26,161 @@ const phase=id=>id==='dispersion';
 const isEq=id=>id==='eq'||phase(id);
 const key='nature-loops/web-v1';
 const bandName={Bell:'Bell',LowShelf:'Low Shelf',HighShelf:'High Shelf',Pentatonic:'Pentatonic'};
-export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
+export function mountEffects({$,fit,request,defaults,divisions,fail,apply,busy}){
   let fx=clone(defaults),zoom='',drag=null,version=0,timer,rendering=false,root=0;
   let focused='ducking';
   const handheld=()=>document.documentElement.classList.contains('handheld');
-  const picker=$('fxPicker');
-  const labels={compressor:'コンプ',limiter:'リミッター',saturation:'サチュレート'};
+  const picker=$('fxPicker'), tiles=new Map();
+  const labels={saturation:'サチュレート'};
+  const numbered=n=>String(n+1).padStart(2,'0');
+  const orderLabel=$('fx-order-label');
+  function syncOrder(){
+    fx.order.forEach((id,i)=>{
+      const tile=tiles.get(id);
+      tile.querySelector('.grip').textContent=numbered(i);
+      if(picker.children[i]!==tile)picker.insertBefore(tile,picker.children[i]||null);
+      const panel=$('effect-'+id);
+      if(panel){
+        panel.querySelector('.effect-name small').textContent=numbered(i);
+        if(!zoom&&$('rack').children[i]!==panel)$('rack').insertBefore(panel,$('rack').children[i]||null);
+      }
+    });
+    $('order-reset').disabled=fx.order.every((id,i)=>id===defaults.order[i]);
+    selectEffect();
+  }
+  let orderTimer;
+  function announceOrder(message){
+    clearTimeout(orderTimer);
+    orderLabel.textContent=message;
+    orderTimer=setTimeout(()=>{orderLabel.textContent=handheld()?'番号をドラッグ':'処理順'},1800);
+  }
+  function moveEffect(id,to){
+    const from=fx.order.indexOf(id);
+    if(to<0||to>=ids.length||from===to)return;
+    fx.order.splice(from,1);
+    fx.order.splice(to,0,id);
+    focused=id;
+    if(zoom){zoom='';show()}else syncOrder();
+    change(null,true);
+    announceOrder(names[id]+' → '+numbered(to));
+  }
+  $('order-reset').onclick=()=>{
+    fx.order=defaults.order.slice();
+    syncOrder();change(null,true);
+    announceOrder('順序を戻しました');
+  };
+  $('order-back').onclick=()=>moveEffect(focused,fx.order.indexOf(focused)-1);
+  $('order-next').onclick=()=>moveEffect(focused,fx.order.indexOf(focused)+1);
+  // Capture only the handle on touch screens. Scrolling on the name and
+  // editing a graph or slider never begin a reorder.
+  let moving=null;
+  function bindOrder(node,id,card=false){
+    let skipClick=false;
+    node.addEventListener('click',e=>{
+      if(skipClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();skipClick=false;}
+    },true);
+    node.addEventListener('pointerdown',e=>{
+      skipClick=false;
+      if(e.button!==0||!e.isPrimary||moving||zoom||(card&&handheld()))return;
+      if(e.pointerType!=='mouse'&&!e.target.closest('.grip'))return;
+      const x=e.clientX,y=e.clientY;
+      const pid=e.pointerId;
+      let ghost,hover,frame=0,last=e;
+      const src=card?node.closest('.effect'):node;
+      const clear=()=>{
+        cancelAnimationFrame(frame);
+        ghost?.remove();
+        hover?.classList.remove('insert-left','insert-right');
+        src.classList.remove('moving');
+        node.removeEventListener('pointermove',move);
+        node.removeEventListener('pointerup',drop);
+        node.removeEventListener('pointercancel',clear);
+        node.removeEventListener('lostpointercapture',clear);
+        if(node.hasPointerCapture(pid))node.releasePointerCapture(pid);
+        moving=null;
+      };
+      const locate=()=>{
+        const {clientX:px,clientY:py}=last;
+        ghost.style.left=clamp(px-ghost.offsetWidth/2,4,innerWidth-ghost.offsetWidth-4)+'px';
+        ghost.style.top=Math.max(4,py-51)+'px';
+        const over=document.elementFromPoint(px,py)?.closest(card?'#rack>.effect':'.fx-choice');
+        if(hover===over)return;
+        hover?.classList.remove('insert-left','insert-right');
+        hover=over;
+        if(!hover||hover===src)return;
+        const dest=card?hover.dataset.stage:hover.dataset.effect;
+        hover.classList.add(fx.order.indexOf(dest)<fx.order.indexOf(id)?'insert-left':'insert-right');
+      };
+      const scroll=()=>{
+        if(!ghost)return;
+        const bottom=handheld()?$('mobileDock').getBoundingClientRect().top:innerHeight;
+        const d=last.clientY<40?-9:last.clientY>bottom-40?9:0;
+        if(d){window.scrollBy(0,d);locate()}
+        frame=requestAnimationFrame(scroll);
+      };
+      function move(ev){
+        if(ev.pointerId!==pid)return;
+        last=ev;
+        if(!ghost){
+          if(Math.hypot(ev.clientX-x,ev.clientY-y)<6)return;
+          skipClick=true;
+          ghost=document.createElement('div');ghost.className='fx-ghost';
+          ghost.textContent=names[id];ghost.style.background=colors[ids.indexOf(id)];
+          document.body.append(ghost);
+          src.classList.add('moving');
+          frame=requestAnimationFrame(scroll);
+        }
+        locate();
+      }
+      function drop(ev){
+        if(ev.pointerId!==pid)return;
+        if(ghost){last=ev;locate()}
+        const target=card?hover?.dataset.stage:hover?.dataset.effect;
+        clear();
+        if(target)moveEffect(id,fx.order.indexOf(target));
+      }
+      moving=clear;
+      node.setPointerCapture(pid);
+      node.addEventListener('pointermove',move);
+      node.addEventListener('pointerup',drop);
+      node.addEventListener('pointercancel',clear);
+      node.addEventListener('lostpointercapture',clear);
+    });
+  }
+  window.addEventListener('blur',()=>moving?.());
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')moving?.()});
   for(const [i,id] of ids.entries()){
     const choice=button(labels[id]||names[id],()=>{
       focused=id;
       if(zoom){zoom='';show()}else selectEffect();
+      if(!handheld())$('effect-'+id)?.scrollIntoView({block:'nearest'});
     },'fx-choice');
+    const grip=document.createElement('span');grip.className='grip';
+    grip.setAttribute('aria-hidden','true');
+    choice.prepend(grip);
     choice.dataset.effect=id;
     choice.setAttribute('aria-controls','effect-'+id);
     choice.style.setProperty('--c',colors[i]);
+    choice.title='ドラッグで並べ替え ・ Alt＋左右キーで移動';
+    choice.onkeydown=e=>{
+      if(e.altKey&&['ArrowRight','ArrowLeft'].includes(e.key)){
+        e.preventDefault();
+        moveEffect(id,fx.order.indexOf(id)+(e.key==='ArrowRight'?1:-1));
+        choice.focus({preventScroll:true});
+      }
+    };
+    bindOrder(choice,id);
+    tiles.set(id,choice);
     picker.append(choice);
   }
   function selectEffect(){
+    $('order-back').disabled=fx.order[0]===focused;
+    $('order-next').disabled=fx.order.at(-1)===focused;
     for(const choice of picker.children){
       const id=choice.dataset.effect;
       choice.setAttribute('aria-pressed',String(id===focused));
       choice.classList.toggle('enabled',fx[id].on&&!fx.bypass);
-      choice.setAttribute('aria-label',names[id]+(fx[id].on?' オン':' オフ'));
+      choice.setAttribute('aria-label',numbered(fx.order.indexOf(id))+' '+names[id]+(fx[id].on?' オン':' オフ'));
       $('effect-'+id)?.classList.toggle('focused',id===focused);
     }
   }
@@ -111,18 +244,25 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
   }
   function mixControl(container,id){slider(container,fx[id],'mix','Mix',0,100,1,'%',id)}
   function show(){
-    $('rack').replaceChildren();status();
+    moving?.();
+    $('rack').replaceChildren();syncOrder();status();
+    orderLabel.textContent=handheld()?'番号をドラッグ':'処理順';
     $('rack').classList.toggle('zoom',!!zoom);
-    for(const id of zoom?[zoom]:ids){
+    for(const id of zoom?[zoom]:fx.order){
       const group=document.createElement('article'),i=ids.indexOf(id);
       group.className='panel effect '+id;
-      group.id='effect-'+id;
+      group.id='effect-'+id;group.dataset.stage=id;
       group.classList.toggle('focused',id===focused);
       group.style.setProperty('--c',colors[i]);
       group.classList.toggle('on',fx[id].on);
-      group.innerHTML=`<div class="effect-name"><small>${String(i+1).padStart(2,'0')}</small><h3>${names[id]}</h3></div><div class="fxbody"></div>`;
+      group.innerHTML=`<div class="effect-name"><small>${numbered(fx.order.indexOf(id))}</small><h3>${names[id]}</h3></div><div class="fxbody"></div>`;
       $('rack').append(group);
       const heading=group.firstElementChild;
+      if(!zoom){
+        heading.firstElementChild.classList.add('grip');
+        bindOrder(heading.firstElementChild,id,true);
+        bindOrder(heading.querySelector('h3'),id,true);
+      }
       if(isEq(id)) heading.append(button(zoom?'一覧へ戻る':'拡大',()=>{
         focused=id;zoom=zoom?'':id;show();
         if(zoom)$('rack').scrollIntoView({block:handheld()?'start':'nearest'});
@@ -143,7 +283,9 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
       canvas.className='plot';canvas.setAttribute('aria-label',names[id]+' グラフ');
       panel.append(canvas);body.append(panel);plots[id]=canvas;
       const controls=document.createElement('div');controls.className='fx-controls';body.append(controls);
-      if(isEq(id)){
+      if(id==='delay'){
+        delayControls(canvas,controls);
+      }else if(isEq(id)){
         if(empty(active(id)))select[id]=Math.max(0,bands(id).findIndex(inUse));
         canvas.title='空白をダブルクリックして追加。点をドラッグして移動。右クリックで削除';
         if(zoom){
@@ -183,6 +325,72 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
           panel.append(hint);
         }
       }
+    }
+  }
+  function delayControls(canvas,controls){
+    const d=fx.delay;
+    const opts=document.createElement('div');opts.className='delay-mode';
+    const unit=button('BPM同期',()=>{d.sync=true;refresh();change('delay')});
+    const ms=button('ms',()=>{d.sync=false;refresh();change('delay')});
+    const ping=button('Ping Pong',()=>{d.ping_pong=!d.ping_pong;refresh();change('delay')});
+    opts.append(unit,ms,ping);
+    const label=document.createElement('label');
+    label.innerHTML='<span>音符</span><select aria-label="Delayの音符" data-param="division"></select>';
+    const select=label.lastElementChild;
+    divisions.forEach(([name],i)=>select.add(new Option(name,i)));
+    select.value=d.division;
+    select.onchange=()=>{d.division=+select.value;change('delay')};
+    controls.append(opts,label);
+    slider(controls,d,'time_ms','時間',1,2000,1,'ms','delay');
+    const time=controls.lastElementChild;
+    slider(controls,d,'feedback','反復量',0,90,1,'%','delay');
+    mixControl(controls,'delay');
+    function refresh(){
+      unit.setAttribute('aria-pressed',d.sync);
+      ms.setAttribute('aria-pressed',!d.sync);
+      ping.setAttribute('aria-pressed',d.ping_pong);
+      label.hidden=!d.sync;time.hidden=d.sync;
+    }
+    refresh();
+    canvas.title='左右で時間・上下で反復量';
+    function move(e){
+      const r=canvas.getBoundingClientRect();
+      const t=clamp((e.clientX-r.left)/r.width,0,1);
+      const update=(key,v)=>{
+        const input=controls.querySelector('[data-param="'+key+'"]');
+        input.value=v;input.dispatchEvent(new Event('input'));
+      };
+      if(d.sync){select.value=d.division=Math.round(t*(divisions.length-1))}
+      else update('time_ms',Math.round(1+1999*t));
+      update('feedback',Math.round(100*clamp((r.bottom-e.clientY)/r.height,0,.9)));
+    }
+    canvas.onpointerdown=e=>{if(e.isPrimary&&e.button===0){canvas.setPointerCapture(e.pointerId);move(e)}};
+    canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))move(e)};
+  }
+  function echoPlot(c,w,h,d,mix,pos,color){
+    const time=d.sync?divisions[d.division][1]*60000/(mix?.bpm||+$('tempo').value||100):d.time_ms;
+    const span=Math.max(1000,time*4.4);
+    const base=h-6;
+    c.font='11px monospace';c.textAlign='left';c.fillStyle=color;
+    c.fillText(time.toFixed(1)+' ms',9,16);
+    c.textAlign='right';c.fillStyle='#e3ece7';
+    c.fillText('FB  '+Math.round(d.feedback*100)+'%',w-9,16);c.textAlign='left';
+    if(d.on&&d.mix>0&&!fx.bypass&&mix){
+      c.fillStyle=color+'55';
+      const count=mix.meters.length;
+      const end=Math.floor(pos/768);
+      for(let j=0;j<90;j++){
+        const tap=mix.meters[(end+j-89+count*90)%count][0][10];
+        c.fillRect(6+j*(w-12)/90,base,1.8,-(base-25)*Math.sqrt(Math.min(tap,1)));
+      }
+    }
+    for(let i=1;i<=32&&time*i<=span;i++){
+      const v=d.feedback**(i-1);
+      if(v<.01)break;
+      const x=8+time*i/span*(w-16),y=base-(base-26)*v;
+      c.fillStyle=d.ping_pong&&i%2===0?'#ffcb73':color;
+      c.fillRect(x-1.5,y,3,base-y);
+      c.beginPath();c.arc(x,y,3.2,0,2*Math.PI);c.fill();
     }
   }
   function bindSpace(id,canvas,controls){
@@ -494,7 +702,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
     c.beginPath();
     for(let x=0;x<w;x+=2){
       const m=meter(x/w);
-      const level=wet?m?.[2][1]:enabled&&!duck?m?.[2][0]:m?.[0][0];
+      const level=wet?m?.[2][1]:duck?m?.[0][11]:enabled?m?.[2][0]:m?.[0][0];
       const value=20*Math.log10(Math.max(.0001,level||0));
       const top=duck?b-(b-t)*Math.min(1,Math.sqrt(level||0)):y(value);
       c.fillStyle=col+(enabled?'65':'39');c.fillRect(x,b,1.45,top-b);
@@ -590,8 +798,10 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
       for(let j=1;j<8;j++)c.fillRect(j*w/8,0,1,h);
       for(let j=1;j<4;j++)c.fillRect(0,j*h/4,w,1);
       c.lineWidth=1.6;c.strokeStyle=color;
-      const v=meter?.[0]?.[meterTap[id]]||0;
-      if(id==='granular'||id==='reverb'){
+      const v=meter?.[0]?.[id==='saturation'?12:meterTap[id]]||0;
+      if(id==='delay'){
+        echoPlot(c,w,h,state,mix,pos,color);
+      }else if(id==='granular'||id==='reverb'){
         space(id,c,w,h,state,mix,pos,color);
       }else if(id==='compressor'||id==='limiter'){
         if(!tails.has(id))tails.set(id,[]);
@@ -620,7 +830,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
     }
   }
   $('bypass').onclick=()=>{fx.bypass=!fx.bypass;change(null,true)};
-  $('reset-fx').onclick=()=>{fx=clone(defaults);root=0;change(null,true);show()};
+  $('reset-fx').onclick=()=>{orderLabel.textContent='処理順';fx=clone(defaults);root=0;change(null,true);show()};
   document.addEventListener('keydown',e=>{
     if(!zoom||$('fx').hidden||$('options').open)return;
     if(e.key==='Escape'){zoom='';show()}
@@ -633,6 +843,8 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
       fx=clone(defaults);
       fx.bypass=!!saved.bypass;
       for(const id of ids)Object.assign(fx[id],saved[id]);
+      if(Array.isArray(saved.order)&&saved.order.length===ids.length&&ids.every(id=>saved.order.includes(id)))fx.order=saved.order;
+      if(!divisions[fx.delay.division])fx.delay.division=defaults.delay.division;
       request({op:'fx',settings:fx}).catch(()=>{fx=clone(defaults);show()});
     }
   }catch{}

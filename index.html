@@ -14,8 +14,8 @@
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./touch-180.png">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="stylesheet" href="./style.css?v=mobile1">
-<script type="module" src="./app.js?v=mobile1"></script>
+<link rel="stylesheet" href="./style.css?v=rack08">
+<script type="module" src="./app.js?v=rack08"></script>
 <script type="module" src="./install.js"></script>
 </head>
 <body>
@@ -89,7 +89,14 @@
 <section id="fx" hidden>
  <div class="section-title"><div class="group"><h2>ポストFX</h2><small id="fx-count"></small></div>
  <div class="group"><button class="compact" id="bypass">全体バイパス</button><button class="compact" id="reset-fx">初期化</button></div></div>
- <div id="fxPicker" role="group" aria-label="エフェクトを選択"></div>
+ <div class="order-tools">
+  <span id="fx-order-label" aria-live="polite">処理順</span>
+  <span class="order-help">番号をドラッグして並べ替え</span>
+  <button id="order-back" class="compact" aria-label="選択したFXを前へ">前へ</button>
+  <button id="order-next" class="compact" aria-label="選択したFXを後ろへ">後ろへ</button>
+  <button id="order-reset" class="compact">順序を戻す</button>
+ </div>
+ <div id="fxPicker" role="group" aria-label="エフェクトの処理順と選択"></div>
  <div id="rack"></div>
 </section>
 <section id="log" hidden>
