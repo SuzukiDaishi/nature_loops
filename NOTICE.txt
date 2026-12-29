@@ -1,4 +1,7 @@
 Nature Loops | Third-party notices
+Granular design reference: Daishi Suzuki, Granular Effect (ISC), revision 6b614a1.
+https://github.com/SuzukiDaishi/granular_effect
+The loop renderer is a separate implementation. No plug-in host is required.
 
 ===== anyhow-1.0.105 =====
 

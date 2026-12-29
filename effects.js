@@ -1,13 +1,15 @@
-const names={ducking:'Ducking',gate:'Gate',eq:'EQ',dispersion:'Phase EQ',resonator:'Resonater',pitch:'Colorlizer',saturation:'サチュレーター',compressor:'コンプ',limiter:'リミッター'};
+const names={ducking:'Ducking',gate:'Gate',eq:'EQ',dispersion:'Phase EQ',resonator:'Resonater',pitch:'Colorlizer',granular:'Granular',reverb:'リバーブ',saturation:'サチュレーター',compressor:'コンプ',limiter:'リミッター'};
 const ids=Object.keys(names);
-const colors=['#7edcf7','#97f3b9','#5edbc6','#7fbaff','#fbc469','#c3a3fa','#ffa56c','#caf67c','#ff8098'];
-const meterTap={eq:1,dispersion:2,resonator:3,pitch:4,saturation:5,compressor:6,limiter:7};
+const colors=['#7edcf7','#97f3b9','#5edbc6','#7fbaff','#fbc469','#c3a3fa','#f998d0','#7fe0d7','#ffa56c','#caf67c','#ff8098'];
+const meterTap={eq:1,dispersion:2,resonator:3,pitch:4,granular:5,reverb:6,saturation:7,compressor:8,limiter:9};
 const gateParams=[['threshold','しきい値',-80,0,.1,'dB'],['attack','アタック',.1,100,.1,'ms'],['hold','ホールド',0,500,1,'ms'],['release','リリース',5,2000,1,'ms']];
 const params={
   ducking:[['interval','間隔',1,8,1,'拍'],['first','開始拍',1,8,1,'拍目'],['depth','減衰量',0,48,.1,'dB'],['attack','アタック',.1,50,.1,'ms'],...gateParams.slice(2)],
   gate:gateParams,
   resonator:[['hz','共鳴周波数',40,2000,1,'Hz'],['decay','減衰',40,2000,1,'ms']],
   pitch:[],
+  granular:[['density','密度',0,100,1,'%'],['min_ms','最短',1,1000,1,'ms'],['max_ms','最長',1,1000,1,'ms']],
+  reverb:[['pre_delay','初期遅延',0,200,1,'ms'],['decay','残響時間',100,8000,1,'ms'],['damping','高域減衰',0,100,1,'%'],['width','広がり',0,100,1,'%']],
   saturation:[['drive','ドライブ',0,24,.1,'dB']],
   compressor:[['threshold','しきい値',-48,0,.1,'dB'],['ratio','レシオ',1,20,.1,':1'],['attack','アタック',.1,100,.1,'ms'],['release','リリース',10,800,1,'ms'],['makeup','メイク',0,18,.1,'dB']],
   limiter:[['gain','入力ゲイン',0,18,.1,'dB'],['ceiling','上限',-18,0,.1,'dB'],['release','リリース',10,500,1,'ms']]
@@ -93,7 +95,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
     el.innerHTML=`<span>${label}</span><input type="range" aria-label="${label}" min="${lo}" max="${hi}" step="${step}"><output></output>`;
     const input=el.querySelector('input'),val=el.querySelector('output');
     input.dataset.param=k;
-    const scale=k==='mix'?100:1, log=k==='hz'||k==='q'||k==='width_oct';
+    const scale=unit==='%'?100:1, log=k==='hz'||k==='q'||k==='width_oct';
     if(log){input.min=0;input.max=1000;input.step=1}
     const display=()=>{
       const n=obj[k]*scale;
@@ -118,7 +120,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
       group.classList.toggle('focused',id===focused);
       group.style.setProperty('--c',colors[i]);
       group.classList.toggle('on',fx[id].on);
-      group.innerHTML=`<div class="effect-name"><small>0${i+1}</small><h3>${names[id]}</h3></div><div class="fxbody"></div>`;
+      group.innerHTML=`<div class="effect-name"><small>${String(i+1).padStart(2,'0')}</small><h3>${names[id]}</h3></div><div class="fxbody"></div>`;
       $('rack').append(group);
       const heading=group.firstElementChild;
       if(isEq(id)) heading.append(button(zoom?'一覧へ戻る':'拡大',()=>{
@@ -154,6 +156,7 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
       }else{
         for(const args of params[id])slider(controls,fx[id],...args,id);
         if('mix' in fx[id])mixControl(controls,id)
+        if(id==='granular'||id==='reverb')bindSpace(id,canvas,controls);
         if(id==='gate')bindThreshold(canvas,controls);
         if(id==='ducking'){
           const first=controls.querySelector('[data-param=first]');
@@ -181,6 +184,37 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
         }
       }
     }
+  }
+  function bindSpace(id,canvas,controls){
+    const granular=id==='granular';
+    const param=k=>controls.querySelector('[data-param="'+k+'"]');
+    const update=(k,value)=>{
+      const el=param(k);
+      el.value=value;
+      el.dispatchEvent(new Event('input'));
+    };
+    if(granular){
+      for(const key of ['min_ms','max_ms']){
+        param(key).addEventListener('input',()=>{
+          const g=fx.granular;
+          if(g.min_ms>g.max_ms)update(key==='min_ms'?'max_ms':'min_ms',g[key]);
+        });
+      }
+    }
+    canvas.title=granular?'左右で密度・上下でMix':'左右で残響時間・上下でMix';
+    const move=e=>{
+      const box=canvas.getBoundingClientRect();
+      const x=clamp((e.clientX-box.left)/box.width,0,1);
+      const y=clamp(1-(e.clientY-box.top)/box.height,0,1);
+      if(granular)update('density',Math.round(x*100));
+      else update('decay',Math.round(100+x*7900));
+      update('mix',Math.round(y*100));
+    };
+    canvas.onpointerdown=e=>{
+      if(e.button!==0||!e.isPrimary)return;
+      canvas.setPointerCapture(e.pointerId);move(e);
+    };
+    canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))move(e)};
   }
   function keys(body){
     const controls=document.createElement('div');controls.className='fx-controls';
@@ -484,6 +518,54 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
     c.textAlign='left';
     if(playing&&mix){c.fillStyle='#f4fff0';c.fillRect(phase*w,t,1.5,b-t)}
   }
+  // Use the render's actual L/R grain positions, including the previous lap.
+  function space(id,c,w,h,state,mix,pos,color){
+    const top=21, height=h-top-4;
+    const granular=id==='granular';
+    const enabled=state.on&&!fx.bypass&&state.mix>0;
+    c.font='11px monospace';
+    c.fillStyle=color;
+    c.fillText(granular?'L / R   '+state.min_ms+'–'+state.max_ms+' ms':'RT60  '+(state.decay/1000).toFixed(2)+' s',9,15);
+    c.textAlign='right';c.fillStyle='#e3ece7';
+    c.fillText('Mix  '+Math.round(state.mix*100)+'%',w-9,15);c.textAlign='left';
+    if(granular){
+      if(enabled&&mix?.grains?.length){
+        const frames=mix.frames, span=1.5*RATE;
+        mix.grains.forEach(([at,len,ch],j)=>{
+          const t=(at-pos+frames)%frames;
+          for(const start of [t-frames,t]){
+            const a=.5+start/span, b=a+len/span;
+            if(b<=0||a>=1)continue;
+            c.fillStyle=a<=.5&&b>=.5?color:color+'77';
+            c.fillRect(a*w,top+(ch*10+j%10)*height/20,Math.max(1,(b-a)*w),2.4);
+          }
+        });
+        c.fillStyle='#e3ece7';c.fillRect(w/2,top,1,height);
+      }else{
+        c.fillStyle=color+'9c';c.textAlign='center';
+        c.fillText('密度  '+Math.round(state.density*100)+'%',w*.5,top+height*.5);c.textAlign='left';
+      }
+    }else{
+      const span=state.pre_delay+state.decay;
+      c.beginPath();
+      for(let j=0;j<=144;j++){
+        const t=j/144,x=w*t,elapsed=t*span-state.pre_delay;
+        const response=elapsed<0?0:10**(-1.5*elapsed/state.decay);
+        if(enabled&&mix){
+          const frame=(pos-((1-t)*span*RATE/1000)%mix.frames+mix.frames)%mix.frames;
+          const level=mix.meters[Math.floor(frame/768)]?.[0][6]||0;
+          c.fillStyle=color+'77';
+          c.fillRect(x,h-4,1.6,-height*Math.sqrt(Math.min(1,level)));
+        }
+        c.lineTo(x,h-4-height*response);
+      }
+      c.strokeStyle=color;c.stroke();
+      c.lineTo(w,h);c.lineTo(0,h);c.closePath();c.fillStyle=color+'20';c.fill();
+    }
+    const x=granular?state.density:(state.decay-100)/7900;
+    c.beginPath();c.arc(clamp(x*w,5,w-5),clamp(h*(1-state.mix),5,h-5),4,0,2*Math.PI);
+    c.fillStyle=color;c.fill();c.strokeStyle='#0b1112';c.stroke();
+  }
   function draw(fft,mix,pos,playing){
     const meter=playing?mix?.meters[Math.floor(pos/768)]:null;
     for(const id of zoom?[zoom]:handheld()?[focused]:ids){
@@ -509,7 +591,9 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
       for(let j=1;j<4;j++)c.fillRect(0,j*h/4,w,1);
       c.lineWidth=1.6;c.strokeStyle=color;
       const v=meter?.[0]?.[meterTap[id]]||0;
-      if(id==='compressor'||id==='limiter'){
+      if(id==='granular'||id==='reverb'){
+        space(id,c,w,h,state,mix,pos,color);
+      }else if(id==='compressor'||id==='limiter'){
         if(!tails.has(id))tails.set(id,[]);
         const tail=tails.get(id),gr=meter?.[1]?.[id==='compressor'?0:1]||0;
         tail.push([v,gr]);if(tail.length>90)tail.shift();
@@ -544,9 +628,11 @@ export function mountEffects({$,fit,request,defaults,fail,apply,busy}){
   });
   try{
     const saved=JSON.parse(localStorage.getItem(key));
-    if(saved&&Object.keys(meterTap).every(id=>typeof saved[id]?.on==='boolean')&&saved.eq.bands.length===16&&saved.dispersion.curve.bands.length===16){
-      // Older seven-stage presets have no beat or gate controls.
-      fx={...clone(defaults),...saved,pitch:{...clone(defaults.pitch),...saved.pitch}};
+    if(saved&&['eq','dispersion','resonator','pitch','saturation','compressor','limiter'].every(id=>typeof saved[id]?.on==='boolean')&&saved.eq.bands.length===16&&saved.dispersion.curve.bands.length===16){
+      // Fill missing modules and the embedded gate when upgrading an older rack.
+      fx=clone(defaults);
+      fx.bypass=!!saved.bypass;
+      for(const id of ids)Object.assign(fx[id],saved[id]);
       request({op:'fx',settings:fx}).catch(()=>{fx=clone(defaults);show()});
     }
   }catch{}

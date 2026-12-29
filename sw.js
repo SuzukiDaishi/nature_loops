@@ -1,5 +1,5 @@
 // web.ps1 fills these values from the packaged static files, including the audio engine.
-const revision='0D6A65A3DB5C287F1B46';
+const revision='1F3096A8B04C472B554D';
 const files=["index.html","style.css","app.js","engine.js","deck.js","effects.js","mark.svg","install.js","manifest.webmanifest","icon-192.png","icon-512.png","maskable-512.png","touch-180.png","nature.wasm","NOTICE.txt"];
 const scope=self.registration.scope;
 const prefix='nature-loops:'+scope+':';

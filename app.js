@@ -324,7 +324,7 @@ function showTempo(bpm){
 }
 async function setTempo(value){
   const bpm=Number.isFinite(value)?Math.round(value):desiredTempo;
-  showTempo(Math.min(180,Math.max(60,bpm)));
+  showTempo(Math.min(+$('tempoSlider').max,Math.max(+$('tempoSlider').min,bpm)));
   if(tempoBusy||desiredTempo===appliedTempo)return;
   // Keep only one render in flight. The thumb always follows the latest input.
   tempoBusy=true;update();

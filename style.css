@@ -126,7 +126,14 @@ footer a{color:inherit}
 .effect-name h3{margin-right:auto}
 .power,.wet-power{font-family:var(--mono);color:var(--muted);width:51px}
 .plot{width:100%;height:105px;display:block;border-radius:7px;background:var(--well)}
-.eq canvas,.dispersion canvas{cursor:crosshair;touch-action:none}
+.eq canvas,.dispersion canvas,.granular canvas,.reverb canvas{cursor:crosshair;touch-action:none}
+@media(min-width:1041px){
+  #rack:not(.zoom){grid-template-columns:repeat(6,minmax(0,1fr))}
+  #rack:not(.zoom) .effect{grid-column:span 2}
+  #rack:not(.zoom) .ducking{grid-column:span 4}
+  #rack:not(.zoom) .pitch{grid-column:1/-1}
+  #rack:not(.zoom) :is(.granular,.reverb){grid-column:span 3}
+}
 .effect .fx-controls{display:grid;gap:10px;margin-top:14px}
 .fx-controls label{display:grid;grid-template-columns:66px 1fr 72px;gap:5px}
 .threshold-plot{cursor:ns-resize;touch-action:none}
