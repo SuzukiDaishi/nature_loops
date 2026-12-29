@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101415">
+<meta name="description" content="身のまわりの音を録音して2小節のループを作る、ブラウザで動くサンプラーとシーケンサー。音は端末内で処理します。">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Nature Loops</title>
+<link rel="icon" href="./mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+  <h1><img src="./mark.svg" alt="">Nature Loops</h1>
+  <nav aria-label="表示切替">
+    <button class="tab active" data-page="seq"><i data-icon="grid"></i>シーケンサー</button>
+    <button class="tab" data-page="fx"><i data-icon="sliders"></i>ポストFX</button>
+    <button class="tab" data-page="log"><i data-icon="history"></i>検出ログ</button>
+  </nav>
+  <div class="group actions">
+    <button id="export" class="outlined needs"><i data-icon="download"></i>WAV保存</button>
+    <button id="settings" class="icon" title="設定" aria-label="設定"><i data-icon="gear"></i></button>
+  </div>
+</div></header>
+<main class="wrap">
+<noscript>JavaScriptを有効にしてください。</noscript>
+<div class="sourcebar">
+  <div class="group source-title"><span class="light" id="light"></span><h2 id="source">デモ音源</h2><span class="badge" id="mood">準備中</span></div>
+  <div class="group choices">
+    <button class="plain" id="demo" disabled><i data-icon="repeat"></i>デモに戻す</button>
+    <button id="import" disabled><i data-icon="folder"></i>WAVを開く</button>
+    <input type="file" accept=".wav,audio/wav,audio/x-wav" id="file" hidden>
+    <button id="mic" disabled><i data-icon="mic"></i><span>マイクで録音</span></button>
+    <button id="end" hidden>録音終了</button>
+  </div>
+</div>
+<section class="panel transport" aria-label="再生">
+  <div class="scope">
+    <canvas id="wave" aria-label="2小節のステレオ波形"></canvas>
+    <span class="scope-label" id="scope-label">ループを準備しています…</span>
+  </div>
+  <div class="transport-controls">
+    <div class="group playback">
+      <button class="icon primary needs" id="play" aria-label="再生" title="再生（スペース）"><i data-icon="play"></i></button>
+      <button class="icon needs" id="stop" aria-label="先頭に戻す" title="先頭に戻す"><i data-icon="stop"></i></button>
+      <div class="counter"><span id="clock">0:00.0</span> <small id="length">/ 0:00.0</small></div>
+    </div>
+    <div class="bpm group"><button id="minus" class="needs" aria-label="テンポを下げる">−</button><input aria-label="BPM" id="tempo" class="needs" type="number" min="60" max="180" value="100"><small>BPM</small><button class="needs" id="plus" aria-label="テンポを上げる">＋</button></div>
+    <div class="group level"><canvas id="levels" aria-label="L/Rレベル"></canvas><span id="peak" class="numeric"></span></div>
+    <div class="group volume"><button class="icon" id="mute" title="ミュート" aria-label="ミュート"><i data-icon="volume"></i></button><input aria-label="試聴音量" type="range" id="volume" min="0" max="100" value="48"></div>
+  </div>
+</section>
+<div id="notice" role="status" hidden></div>
+<section id="seq">
+ <div class="section-title">
+  <div class="group"><h2>シーケンス</h2><small id="count"></small></div>
+  <div class="group"><span class="tip" id="edit-tip">クリックで発音を切替 ・ 右クリックで強弱</span>
+   <button class="compact" id="accent" aria-pressed="false"><i data-icon="accent"></i>強弱</button>
+  </div>
+ </div>
+ <div class="panel pattern">
+   <div id="parts" aria-label="ステップの表示範囲">
+    <button aria-pressed="true">01 – 08</button><button>09 – 16</button>
+    <button>17 – 24</button><button>25 – 32</button>
+   </div>
+   <div id="grid"></div>
+   <div id="inspector"></div>
+ </div>
+</section>
+<section id="fx" hidden>
+ <div class="section-title"><div class="group"><h2>ポストFX</h2><small id="fx-count"></small></div>
+ <div class="group"><button class="compact" id="bypass">全体バイパス</button><button class="compact" id="reset-fx">初期化</button></div></div>
+ <div id="rack"></div>
+</section>
+<section id="log" hidden>
+ <div class="section-title"><h2>検出ログ</h2><small>直近48件 ・ 端末内のみ</small></div>
+ <div class="panel" id="events"></div>
+</section>
+<footer><span><i data-icon="shield"></i>端末内で処理・音声の送信なし</span><span>48 kHz　/　Stereo　 ·　 <a href="./NOTICE.txt">ライセンス</a></span></footer>
+</main>
+<dialog id="options">
+<form method="dialog">
+ <div class="group"><h2>設定</h2><button class="icon" aria-label="閉じる"><i data-icon="close"></i></button></div>
+ <label>音の拾い方<select id="policy"><option value="Change">周囲の変化を拾う</option><option value="Continuous">2秒ごとに拾う</option></select></label>
+ <label>検出感度<input type="range" id="sensitivity" min="0" max="100" value="50"></label>
+ <label class="check"><input type="checkbox" id="echo" checked> マイクのエコーキャンセル</label>
+ <p>次の録音・音源読み込みから反映します。デモの代わりに周囲の音だけで演奏するには「マイクで録音」を押してください。音を拾い直さないよう、イヤホンをおすすめします。</p>
+ <p>録音中はこのタブを開いたままにしてください。マイクと読み込んだ音は端末内で処理し、ページを閉じると消えます。端末に残したい演奏はWAVで保存してください。</p>
+ <button class="primary">完了</button>
+</form>
+</dialog>
+</body>
+</html>
